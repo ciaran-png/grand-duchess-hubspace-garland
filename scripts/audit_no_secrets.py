@@ -31,11 +31,13 @@ file outside the repository, one per line.
 from __future__ import annotations
 
 import argparse
+import io
 import os
 from pathlib import Path
 import re
 import struct
 import sys
+import zipfile
 import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -261,6 +263,32 @@ def check_stl(data: bytes, private_values: set[str] = frozenset()) -> list[str]:
     return issues
 
 
+def check_3mf(data: bytes, private_values: set[str] = frozenset()) -> list[str]:
+    """3MF zip container: clean embedded PNG thumbnails and secret-free XML/JSON/G-code."""
+    issues: list[str] = []
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        return ["3MF is not a valid ZIP container"]
+    with zf:
+        for info in zf.infolist():
+            entry_bytes = zf.read(info.filename)
+            lower = info.filename.lower()
+            if lower.endswith(".png"):
+                issues.extend(f"{info.filename}: {i}" for i in check_png(entry_bytes))
+            elif lower.endswith((".xml", ".rels", ".model", ".config", ".json", ".gcode", ".md5")):
+                try:
+                    entry_text = entry_bytes.decode("utf-8")
+                except UnicodeDecodeError:
+                    issues.append(f"{info.filename}: not valid UTF-8 inside 3MF")
+                    continue
+                issues.extend(f"{info.filename}: {i}" for i in scan_text(entry_text, private_values))
+            else:
+                issues.append(f"{info.filename}: unexpected file type inside 3MF")
+            issues.extend(f"{info.filename}: {i}" for i in scan_bytes_for_private_values(entry_bytes, private_values))
+    return issues
+
+
 def audit_file(path: Path, root: Path, private_values: set[str] = frozenset()) -> list[str]:
     """Return every issue for one file, each prefixed with its repository path."""
     label = _label(path, root)
@@ -281,6 +309,9 @@ def audit_file(path: Path, root: Path, private_values: set[str] = frozenset()) -
         issues += scan_bytes_for_private_values(data, private_values)
     elif suffix == ".stl":
         issues = check_stl(data, private_values)
+        issues += scan_bytes_for_private_values(data, private_values)
+    elif suffix == ".3mf":
+        issues = check_3mf(data, private_values)
         issues += scan_bytes_for_private_values(data, private_values)
     elif suffix in TEXT_SUFFIXES or name in TEXT_NAMES:
         try:

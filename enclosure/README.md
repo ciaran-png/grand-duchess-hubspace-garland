@@ -60,6 +60,9 @@ two fit numbers below if your unit differs, and only then print the real one.
 |---|---|---|
 | [`box-tray.stl`](box-tray.stl) | `84.6 × 90.8 × 41.4 mm` | The tray: both bays, the divider, grooves for the front cap and prong plate |
 | [`box-lid-print.stl`](box-lid-print.stl) | `84.6 × 90.8 × 34.4 mm` | The lid, already turned over to print flat on its outer face |
+| [`plate-box.stl`](plate-box.stl) | `177.2 × 90.8 × 41.4 mm` | Both parts arranged side-by-side on one single print plate (`8 mm` apart) |
+| [`garland-box-project.3mf`](garland-box-project.3mf) | | Ready-to-slice 3MF project (`plate-box.stl` on a `256 × 256 mm` plate, `0.20 mm` layers, 3 wall loops, 15 % infill, no supports) — re-slice for your printer and `UL94 V-0` filament |
+| [`garland-box.gcode.3mf`](garland-box.gcode.3mf) | | Pre-sliced Bambu Lab P2S fit-test plate (`0.4 mm` nozzle, Textured PEI, `207` layers, `90.6 g`, `2 h 27 min`; **note:** sliced for PLA dry fit-testing on a Bambu P2S — re-slice `garland-box-project.3mf` in `UL94 V-0` filament before any mains wall build!) |
 | [`build_enclosure.py`](build_enclosure.py) | | Parametric generator and clearance checker (`manifold3d`, `trimesh`) |
 | [`renders/`](renders/) | | The four pictures above |
 
