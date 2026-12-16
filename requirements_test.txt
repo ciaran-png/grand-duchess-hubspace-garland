@@ -1,0 +1,2 @@
+# The test suite and the audit use the standard library only.
+pytest>=8

@@ -1,0 +1,42 @@
+# Real credentials never go in the repository. Only the example file is tracked.
+secrets.yaml
+*secret*
+!esphome/secrets.example.yaml
+!scripts/audit_no_secrets.py
+
+# ESPHome build output
+.esphome/
+
+# Bench scratch, captures, firmware and keys
+.local-*
+*.bin
+*.elf
+*.hex
+*.uf2
+*.pem
+*.crt
+*.key
+*.pcap
+*.pcapng
+*.sal
+*.jsonl
+*.log
+
+# Slicer projects embed printer names and local paths. Share STL files instead.
+*.3mf
+*.gcode
+*.bgcode
+
+# Enclosure rebuild output
+build/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# macOS
+.DS_Store

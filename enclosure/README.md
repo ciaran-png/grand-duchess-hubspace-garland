@@ -1,0 +1,176 @@
+# 3D-printed two-bay enclosure
+
+A wall-plug case for the modified Grand Duchess garland controller (`26LE31027`). It holds the stock
+controller board **and** a 30-pin ESP32 DevKit V1, replaces the factory shell that had to be cut open, and
+closes in the ESP32's USB port.
+
+`84.6 × 90.8 × 43.8 mm` closed. A deep tray and a flat lid, held by snap beads and four M3 screws.
+Everything drops in from the top.
+
+> [!WARNING]
+> **This case surrounds a 120 V AC mains power supply.**
+> - **NEVER plug the controller into 120 V AC mains with the lid off or while open.**
+> - **NEVER connect USB power to the ESP32 while plugged into AC mains or while the `H5 V3.3` wire is attached.**
+> - For a permanent wall build, print in a **UL94 V-0 flame-rated filament (`FR-PC`, `FR-ABS`, or `FR-PETG`)**. Plain `PETG`, `ABS` and `ASA` tolerate heat better than `PLA` (`55–60 °C`) but are typically only `UL94 HB` (not flame-retardant); **PLA is strictly for unpowered, dry test-fitting**.
+> - The result is a DIY enclosure, not a certified product, and is for **indoor, dry use only**.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="renders/box-open.png"><img src="renders/box-open.png" width="420" alt="CAD render of the open tray with the garland controller board, its green front cap and the ESP32 in place"></a><br>
+      <sub><b>Open tray.</b> Controller board with its stock front cap in the right-hand bay, ESP32 pins-up in the left.</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="renders/box-closed.png"><img src="renders/box-closed.png" width="300" alt="CAD renders of the closed enclosure from the front and from the back"></a><br>
+      <sub><b>Closed</b>, front and back.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <a href="renders/box-front.png"><img src="renders/box-front.png" width="420" alt="CAD render, front: the stock green cap with its white button and threaded output socket"></a><br>
+      <sub><b>Front.</b> The stock cap: white button and threaded output socket.</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="renders/box-back.png"><img src="renders/box-back.png" width="420" alt="CAD render, back: the stock green prong plate with the two wall blades"></a><br>
+      <sub><b>Back.</b> The stock prong plate. The blades leave through factory plastic, not through the print.</sub>
+    </td>
+  </tr>
+</table>
+
+These are CAD renders, with simple blocks standing in for the hardware.
+
+## Status
+
+| Item | State |
+|---|---|
+| Geometry | Both parts are single watertight solids. They do not overlap each other |
+| Clearance checks | Pass in the model: `PROBLEMS 0` (see [What the checks cover](#what-the-checks-cover)) |
+| Front-cap groove | **Proven on a printed fit tray** with the real cap |
+| Board, cap and prong plate sizes | Measured with calipers on one unit |
+| Part heights on the controller board | Read off photographs, good to about 1 mm |
+| A complete printed case with the hardware in it | **Not fit-tested yet** |
+| Snap beads and screw bores | **Not tried on a real print yet** |
+
+Treat this as a release candidate. Print it in cheap filament first, check the fit unpowered, adjust the
+two fit numbers below if your unit differs, and only then print the real one.
+
+## Files
+
+| File | Size | What it is |
+|---|---|---|
+| [`box-tray.stl`](box-tray.stl) | `84.6 × 90.8 × 41.4 mm` | The tray: both bays, the divider, grooves for the front cap and prong plate |
+| [`box-lid-print.stl`](box-lid-print.stl) | `84.6 × 90.8 × 34.4 mm` | The lid, already turned over to print flat on its outer face |
+| [`build_enclosure.py`](build_enclosure.py) | | Parametric generator and clearance checker (`manifold3d`, `trimesh`) |
+| [`renders/`](renders/) | | The four pictures above |
+
+The STL files are binary, in millimetres, with empty headers. The lid is tall on the print bed because
+its wire curtain and hold-down posts point up while it prints.
+
+## Design
+
+**Two bays, one divider.** Looking from the front, the controller board lies in one bay and the ESP32 in
+the other.
+
+- The **divider wall is a solid `4.2 mm`** from the middle of the case to the back, alongside the mains
+  end of the controller board. In front of that it is open, so the five low-voltage wires can cross from
+  the daughterboard to the ESP32.
+- A **wire curtain** hangs from the lid just behind that opening. It keeps a loose wire from wandering
+  back over the transformer and the mains capacitors.
+- In the model, the nearest mains part is `13.2 mm` from anything in the ESP32 bay.
+
+**The stock parts do the sealing.** Two pieces of the factory shell are reused:
+
+- The **green front cap**, with the white button and the threaded socket for the light string, sits in a
+  groove at the front. It is still joined to the board by its two blue wires.
+- The **green prong plate**, with both wall blades moulded in, drops into a groove at the back and is
+  gripped `4 mm` deep on every side. The blades reach the outside through their original plastic.
+
+**The ESP32 is closed in.** It sits pins-up on four corner pads between low fences, so the DuPont sockets
+push straight down onto it. Two posts on the lid hold it there. There is **no opening for the USB port**:
+once the lid is on, the only way to update the ESP32 is over Wi-Fi. About `80 cm³` of the bay is left free
+for the wires, the resistor and the sockets.
+
+**Vents** are nine `1.8 mm` slots in the outer wall of the ESP32 bay only. There are no openings on the
+mains side other than the prong plate's window.
+
+**Fixing.** Snap beads on the lid's skirts click into grooves along both long sides. Four M3 screws back
+them up: `3.4 mm` clearance holes with countersinks in the lid, `2.6 mm` pilot bores `13 mm` deep in the
+tray. M3 × 12 countersunk screws suit that depth; they cut their own thread in the plastic.
+
+## Print settings
+
+The plate was sliced with these settings. Both parts fit one `256 × 256 mm` bed.
+
+| Setting | Value |
+|---|---|
+| Material | **UL94 V-0 flame-rated (`FR-PC`, `FR-ABS`, `FR-PETG`)** recommended for wall use (plain PETG/ABS/ASA are UL94 HB, not flame-rated; PLA is for dry fit checks only) |
+| Nozzle, layer height | `0.4 mm`, `0.20 mm` |
+| Wall loops | 3 |
+| Infill | 15 % |
+| Supports, brim | None |
+| Orientation | Tray on its floor. Lid upside down on its outer face, as exported |
+| Slicer estimate | About 2 h 30 min and 90 g for both parts at `0.20 mm` layer height |
+
+## Assembly
+
+Do the [bench dry run](../docs/04-LOCAL-ESPHOME-TAKEOVER.md#6-dry-run-on-the-bench-at-33-v) first. Assemble
+with the controller **unplugged from the wall**.
+
+1. **Flash the ESP32 over USB before anything else**, then unplug the USB cable for good.
+2. **Push the prong plate onto the board's two spring clips**, so the blade stubs seat in the clips.
+3. **Lower the board, the front cap and the prong plate into the tray together.** The cap goes into the
+   front groove, the plate into the back groove, and the board comes to rest on its ledges between them.
+4. **Set the ESP32 pins-up on its four corner pads**, USB end toward the back wall.
+5. **Lead the five wires through the opening in the divider** and push the sockets onto the ESP32 pins:
+   `RST` wire to the `GND` beside `3V3`, ground wire to the `GND` beside `VIN`, `H2-2` wire to `D25`,
+   `H2-3` wire to `D26`, and last the `V3.3` wire to `3V3`.
+6. **Tuck the slack into the ESP32 bay**, in front of the wire curtain's line. No wire may lie over the
+   back half of the controller board.
+7. **Press the lid straight down** until both long sides click, then fit the four M3 screws.
+8. Screw the garland onto the output socket. Plug in.
+
+If the lid will not close, do not force it. Something is sitting high, most often a DuPont socket or the
+wire bend above `H2`.
+
+## Fitting it to your unit
+
+Two numbers near the top of [`build_enclosure.py`](build_enclosure.py) set how the prong plate meets the
+board. They are the ones most likely to vary from unit to unit:
+
+| Name | Value | Meaning |
+|---|---|---|
+| `GAPX` | `1.8` | Gap between the board's back edge and the inside face of the prong plate. Measured 0 to 2 mm |
+| `DROP` | `7.1` | How far the prong plate's lower edge sits below the underside of the board. Measured 7.0 to 7.2 mm |
+
+Measure yours, edit, and rebuild:
+
+```console
+$ pip install manifold3d trimesh numpy
+$ python enclosure/build_enclosure.py
+…
+PROBLEMS 0
+```
+
+The script rewrites both STL files and exits non-zero unless the checks pass. Add
+`--out some/folder` to write elsewhere, or `--parts some/folder` to also save the hardware stand-ins for
+your own renders. It runs on `manifold3d` 3.x and 4.x; the shipped files were built with 3.5.
+
+## What the checks cover
+
+`build_enclosure.py` models the hardware as 22 simple volumes (board, transformer, capacitors, fuse,
+clips, front cap, prong plate, blades, ESP32, header pins, DuPont sockets and so on) and tests:
+
+1. The tray and the lid are each one watertight solid, and do not intersect each other.
+2. No hardware volume intersects the tray or the lid. The nearest gap is reported for each.
+3. The controller assembly and the ESP32 can each be lowered straight in, and the lid straight on,
+   without a collision at any height.
+4. The controller board still clears everything anywhere in its free play: side to side, and from flush
+   against the prong plate to 2 mm off it.
+5. The prong plate clears its groove through its own free play.
+
+It also reports the free volume in the ESP32 bay and the distance from the mains parts to the ESP32-side
+hardware and to the screw bores (`3.7 mm` at the nearest).
+
+A model is only as good as its inputs. The board outline, the cap and the prong plate were measured. The
+heights and positions of the parts on the board were read off photographs. That is why the printed test
+fit comes before the real print.

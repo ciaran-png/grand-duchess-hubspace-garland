@@ -1,0 +1,41 @@
+name: Tests & Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests-and-audit:
+    name: Tests and privacy audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install test requirements
+        run: pip install -r requirements_test.txt
+      - name: Run the protocol and repository hygiene tests
+        run: pytest -v
+      - name: Run the no-secrets and metadata audit
+        run: python scripts/audit_no_secrets.py
+
+  esphome-config:
+    name: ESPHome config validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install ESPHome
+        run: pip install esphome==2026.10.0
+      - name: Use the placeholder secrets
+        run: cp esphome/secrets.example.yaml esphome/secrets.yaml
+      - name: Validate the ESPHome config
+        run: esphome config esphome/grand-duchess-garland-takeover.yaml

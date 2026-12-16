@@ -1,0 +1,459 @@
+# Grand Duchess garland: local ESPHome takeover
+#
+# Home Decorators Collection 9 ft SMART Grand Duchess Twinkling Balsam Fir LED Garland,
+# model 26LE31027 (Hubspace), sold at The Home Depot.
+#
+# An ESP32 DevKit V1 talks straight to the garland's own lighting MCU (U13, an STC8H1K08)
+# over the 115200 baud serial bus on header H2. The stock radio module (LA02305, an
+# ESP32-U4WDH with flash encryption) is held in hardware reset by tying H5 RST to GND.
+# Its flash is never read, written or erased, so removing one wire restores the stock
+# Hubspace behaviour.
+#
+# What you get that the stock app does not offer: brightness in 1 % steps from 1 to 100
+# (the app has three presets), next to all ten built-in effects, the 6 h on / 18 h off
+# timer, and a count of U13's checksum-verified acknowledgements.
+#
+# WIRING (five through-hole solder points, no surface-mount work)
+#
+#   Garland                                   ESP32 DevKit V1 (30-pin)
+#   H5 #2  RST   ............................ GND (the one beside 3V3)   holds the stock radio off
+#   H5 #7  GND   (square pad) ............... GND (the one beside VIN)   common ground
+#   H5 #5  V3.3  ............................ 3V3                         powers the ESP32, see SAFETY
+#   H2-2   U13 RxD  .... 1 kOhm in series ... GPIO25 (D25)                commands into U13
+#   H2-3   U13 TxD  ......................... GPIO26 (D26)                U13's acknowledgements
+#   H4 KEY (optional, not bench-tested) ..... GPIO27 (D27) through 1 kOhm
+#
+#   H5 holes count from the top: FAC, RST, TX0, RX0, V3.3, GPIO, GND.
+#   H2 holes count from the left with U13 below them; the fourth (square) hole is GND.
+#   Photos and the full wiring guide: README.md and docs/04-LOCAL-ESPHOME-TAKEOVER.md
+#
+# SAFETY
+#
+#   The controller board carries 120 V AC. Never plug it into the wall while it is open.
+#   Never connect USB to the ESP32 while the H5 V3.3 wire is on its 3V3 pin, or while the
+#   controller is plugged into the wall. Flash over USB first with the 3V3 wire off, then
+#   fit that wire, close the enclosure, and update over Wi-Fi (OTA) from then on.
+#
+# USE
+#
+#   Direct:   copy secrets.example.yaml to secrets.yaml, fill it in, then
+#             esphome run grand-duchess-garland-takeover.yaml
+#
+#   Package:  in your own ESPHome device file
+#
+#             substitutions:
+#               device_name: grand-duchess-garland
+#               friendly_name: Grand Duchess Garland
+#             packages:
+#               garland: github://ciaran-png/grand-duchess-hubspace-garland/esphome/grand-duchess-garland-takeover.yaml@main
+#
+#   Both ways read wifi_ssid, wifi_password, api_encryption_key and ota_password from
+#   the secrets.yaml that sits next to your own device file. Every value under
+#   substitutions below is a default that your file can override.
+
+substitutions:
+  device_name: grand-duchess-garland      # hostname; letters, digits and hyphens
+  friendly_name: Grand Duchess Garland    # shown in Home Assistant
+  uart_tx_pin: GPIO25                     # -> 1 kOhm -> H2-2 (U13 RxD)
+  uart_rx_pin: GPIO26                     # <- H2-3 (U13 TxD)
+  button_pin: GPIO27                      # optional: -> 1 kOhm -> H4 KEY
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          id(frames_sent_sensor).publish_state(0);
+          id(u13_ack_sensor).publish_state(0);
+          id(last_u13_ack_text).publish_state("Ready");
+
+# Any plain ESP32 board works; the pin names above are for the 30-pin DevKit V1.
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+# Log output stays on the USB serial port (UART0). The garland bus uses its own UART.
+logger:
+  baud_rate: 115200
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none   # keeps the link responsive; the supply was sized for a Wi-Fi radio
+
+# The HOST_UART bus to U13: 115200 baud, 8 data bits, no parity, 1 stop bit.
+uart:
+  id: u13_bus
+  tx_pin: ${uart_tx_pin}
+  rx_pin: ${uart_rx_pin}
+  baud_rate: 115200
+  rx_buffer_size: 512
+
+# State that is sent to U13. A mode code is 20001..20010 (0x4E21..0x4E2A).
+globals:
+  - id: cur_mode_code
+    type: uint16_t
+    initial_value: "0x4E21"   # 20001 = Steady Warm White
+  - id: cur_pct
+    type: uint8_t
+    initial_value: "100"
+  - id: cur_on
+    type: bool
+    initial_value: "false"
+  - id: tx_count
+    type: uint32_t
+    initial_value: "0"
+  - id: ack_count
+    type: uint32_t
+    initial_value: "0"
+  - id: last_sent_sig
+    type: uint32_t
+    initial_value: "0xFFFFFFFF"
+  - id: last_tx_ms
+    type: uint32_t
+    initial_value: "0"
+
+# Builds and sends one frame for the current state:
+#   on  -> Cmd 0x0B  AF 01 0B 04 00 [mode_lo] [mode_hi] [percent 1..100] 01 [xor]
+#   off -> Cmd 0x07  AF 01 07 07 00 00 00 00 00 00 00 00 AE
+# The last byte makes the XOR of the whole frame 0x00. A state that was already sent
+# is not sent again.
+script:
+  - id: send_u13_state
+    mode: queued
+    max_runs: 4
+    then:
+      - lambda: |-
+          // Keep frames at least 45 ms apart so U13 finishes sending its 0x02
+          // acknowledgement before the next command arrives.
+          uint32_t now = millis();
+          uint32_t dt = now - id(last_tx_ms);
+          if (dt < 45) delay(45 - dt);
+
+          if (!id(cur_on)) {
+            if (id(last_sent_sig) == 0) return;
+            id(last_sent_sig) = 0;
+            const uint8_t off_frame[13] = {0xAF, 0x01, 0x07, 0x07, 0x00, 0, 0, 0, 0, 0, 0, 0, 0xAE};
+            id(u13_bus).write_array(off_frame, sizeof(off_frame));
+            id(last_tx_ms) = millis();
+            id(tx_count) += 1;
+            id(frames_sent_sensor).publish_state(id(tx_count));
+            return;
+          }
+          uint16_t mode = id(cur_mode_code);
+          uint8_t pct = id(cur_pct);
+          if (pct < 1) pct = 1;
+          if (pct > 100) pct = 100;
+          uint32_t sig = (static_cast<uint32_t>(mode) << 16) | (static_cast<uint32_t>(pct) << 8) | 1U;
+          if (sig == id(last_sent_sig)) return;
+          id(last_sent_sig) = sig;
+
+          uint8_t frame[10] = {
+            0xAF, 0x01, 0x0B, 0x04, 0x00,
+            static_cast<uint8_t>(mode & 0xFF),
+            static_cast<uint8_t>((mode >> 8) & 0xFF),
+            pct,
+            0x01,
+            0x00
+          };
+          uint8_t x = 0;
+          for (int i = 0; i < 9; i++) x ^= frame[i];
+          frame[9] = x;
+          id(u13_bus).write_array(frame, sizeof(frame));
+          id(last_tx_ms) = millis();
+          id(tx_count) += 1;
+          id(frames_sent_sensor).publish_state(id(tx_count));
+
+# Home Assistant's brightness slider lands here as 0.0..1.0 and goes out as 1..100 %.
+output:
+  - platform: template
+    id: garland_brightness_out
+    type: float
+    write_action:
+      - lambda: |-
+          if (state <= 0.001f) {
+            if (id(cur_on) || id(tx_count) == 0) {
+              id(cur_on) = false;
+              id(send_u13_state).execute();
+            }
+            return;
+          }
+          int pct = static_cast<int>(state * 100.0f + 0.5f);
+          if (pct < 1) pct = 1;
+          if (pct > 100) pct = 100;
+          id(cur_pct) = static_cast<uint8_t>(pct);
+          id(cur_on) = true;
+          // If an effect is active on the light, use its mode code.
+          std::string eff = id(garland_light).get_effect_name();
+          uint16_t m = id(cur_mode_code);
+          if (eff == "Steady Warm White") m = 0x4E21;
+          else if (eff == "Steady Multi") m = 0x4E22;
+          else if (eff == "Twinkle Warm White") m = 0x4E23;
+          else if (eff == "Slow Fade Warm White") m = 0x4E24;
+          else if (eff == "Slow Fade Multi") m = 0x4E25;
+          else if (eff == "Slow Color Variable") m = 0x4E26;
+          else if (eff == "Fast Flip") m = 0x4E27;
+          else if (eff == "Slow Flip") m = 0x4E28;
+          else if (eff == "Slow Fade") m = 0x4E29;
+          else if (eff == "Demo") m = 0x4E2A;
+          id(cur_mode_code) = m;
+          id(send_u13_state).execute();
+
+# One dimmable light. gamma_correct is 1.0 so that 35 % in Home Assistant is 35 on the
+# wire. Each effect only selects one of U13's ten built-in modes; U13 runs the animation.
+light:
+  - platform: monochromatic
+    id: garland_light
+    name: "Garland"
+    output: garland_brightness_out
+    gamma_correct: 1.0
+    default_transition_length: 0s
+    restore_mode: RESTORE_DEFAULT_OFF
+    effects:
+      - lambda:
+          name: "Steady Warm White"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) { id(cur_mode_code) = 0x4E21; id(mode_select).publish_state("Steady Warm White"); id(send_u13_state).execute(); }
+      - lambda:
+          name: "Steady Multi"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) { id(cur_mode_code) = 0x4E22; id(mode_select).publish_state("Steady Multi"); id(send_u13_state).execute(); }
+      - lambda:
+          name: "Twinkle Warm White"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) { id(cur_mode_code) = 0x4E23; id(mode_select).publish_state("Twinkle Warm White"); id(send_u13_state).execute(); }
+      - lambda:
+          name: "Slow Fade Warm White"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) { id(cur_mode_code) = 0x4E24; id(mode_select).publish_state("Slow Fade Warm White"); id(send_u13_state).execute(); }
+      - lambda:
+          name: "Slow Fade Multi"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) { id(cur_mode_code) = 0x4E25; id(mode_select).publish_state("Slow Fade Multi"); id(send_u13_state).execute(); }
+      - lambda:
+          name: "Slow Color Variable"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) { id(cur_mode_code) = 0x4E26; id(mode_select).publish_state("Slow Color Variable"); id(send_u13_state).execute(); }
+      - lambda:
+          name: "Fast Flip"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) { id(cur_mode_code) = 0x4E27; id(mode_select).publish_state("Fast Flip"); id(send_u13_state).execute(); }
+      - lambda:
+          name: "Slow Flip"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) { id(cur_mode_code) = 0x4E28; id(mode_select).publish_state("Slow Flip"); id(send_u13_state).execute(); }
+      - lambda:
+          name: "Slow Fade"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) { id(cur_mode_code) = 0x4E29; id(mode_select).publish_state("Slow Fade"); id(send_u13_state).execute(); }
+      - lambda:
+          name: "Demo"
+          update_interval: 60s
+          lambda: |-
+            if (initial_run) { id(cur_mode_code) = 0x4E2A; id(mode_select).publish_state("Demo"); id(send_u13_state).execute(); }
+
+# The same ten modes as a dropdown, kept in step with the light's effect list.
+select:
+  - platform: template
+    id: mode_select
+    name: "Effect Mode"
+    icon: mdi:string-lights
+    optimistic: true
+    restore_value: true
+    initial_option: "Steady Warm White"
+    options:
+      - "Steady Warm White"
+      - "Steady Multi"
+      - "Twinkle Warm White"
+      - "Slow Fade Warm White"
+      - "Slow Fade Multi"
+      - "Slow Color Variable"
+      - "Fast Flip"
+      - "Slow Flip"
+      - "Slow Fade"
+      - "Demo"
+    set_action:
+      - lambda: |-
+          if (x == "Steady Warm White") id(cur_mode_code) = 0x4E21;
+          else if (x == "Steady Multi") id(cur_mode_code) = 0x4E22;
+          else if (x == "Twinkle Warm White") id(cur_mode_code) = 0x4E23;
+          else if (x == "Slow Fade Warm White") id(cur_mode_code) = 0x4E24;
+          else if (x == "Slow Fade Multi") id(cur_mode_code) = 0x4E25;
+          else if (x == "Slow Color Variable") id(cur_mode_code) = 0x4E26;
+          else if (x == "Fast Flip") id(cur_mode_code) = 0x4E27;
+          else if (x == "Slow Flip") id(cur_mode_code) = 0x4E28;
+          else if (x == "Slow Fade") id(cur_mode_code) = 0x4E29;
+          else if (x == "Demo") id(cur_mode_code) = 0x4E2A;
+          auto call = id(garland_light).turn_on();
+          call.set_effect(std::string(x));
+          call.perform();
+
+# Cmd 0x0C, replayed exactly as the stock radio sends it:
+#   on  -> AF 01 0C 04 00 01 68 01 00 CE   (0x0168 = 360 minutes on, then 18 h off)
+#   off -> AF 02 0C 00 00 A1               (timer clear)
+switch:
+  - platform: template
+    id: timer_6h_switch
+    name: "6h Hardware Timer"
+    icon: mdi:timer-outline
+    optimistic: true
+    restore_mode: DISABLED
+    turn_on_action:
+      - lambda: |-
+          uint32_t now = millis();
+          uint32_t dt = now - id(last_tx_ms);
+          if (dt < 45) delay(45 - dt);
+          const uint8_t f[10] = {0xAF, 0x01, 0x0C, 0x04, 0x00, 0x01, 0x68, 0x01, 0x00, 0xCE};
+          id(u13_bus).write_array(f, sizeof(f));
+          id(last_tx_ms) = millis();
+          id(tx_count) += 1;
+          id(frames_sent_sensor).publish_state(id(tx_count));
+    turn_off_action:
+      - lambda: |-
+          uint32_t now = millis();
+          uint32_t dt = now - id(last_tx_ms);
+          if (dt < 45) delay(45 - dt);
+          const uint8_t f[6] = {0xAF, 0x02, 0x0C, 0x00, 0x00, 0xA1};
+          id(u13_bus).write_array(f, sizeof(f));
+          id(last_tx_ms) = millis();
+          id(tx_count) += 1;
+          id(frames_sent_sensor).publish_state(id(tx_count));
+
+# Optional: the push button on the plug (H4 KEY). With the stock radio in reset nothing
+# else reads that line. Each short press steps to the next mode, and after Demo turns
+# the light off. Disabled by default, and not bench-tested: wire H4 KEY through 1 kOhm
+# to button_pin, enable the entity, and check that a press reads "on" before relying on it.
+binary_sensor:
+  - platform: gpio
+    id: plug_button
+    name: "Plug Mode Button"
+    disabled_by_default: true
+    pin:
+      number: ${button_pin}
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on: 40ms
+      - delayed_off: 40ms
+    on_click:
+      - min_length: 50ms
+        max_length: 2000ms
+        then:
+          - lambda: |-
+              if (!id(cur_on)) {
+                auto c = id(garland_light).turn_on();
+                c.set_effect("Steady Warm White");
+                c.perform();
+                return;
+              }
+              if (id(cur_mode_code) >= 0x4E2A) {
+                id(garland_light).turn_off().perform();
+              } else {
+                uint16_t nxt = id(cur_mode_code) + 1;
+                const char *names[10] = {
+                  "Steady Warm White", "Steady Multi", "Twinkle Warm White",
+                  "Slow Fade Warm White", "Slow Fade Multi", "Slow Color Variable",
+                  "Fast Flip", "Slow Flip", "Slow Fade", "Demo"
+                };
+                int idx = nxt - 0x4E21;
+                if (idx >= 0 && idx < 10) {
+                  auto c = id(garland_light).turn_on();
+                  c.set_effect(names[idx]);
+                  c.perform();
+                }
+              }
+
+# Link telemetry. On a healthy link "U13 Valid ACKs" rises by one for every light or
+# effect frame counted in "Frames Sent".
+sensor:
+  - platform: template
+    id: frames_sent_sensor
+    name: "Frames Sent"
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    id: u13_ack_sensor
+    name: "U13 Valid ACKs"
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: never
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+
+text_sensor:
+  - platform: template
+    id: last_u13_ack_text
+    name: "Last U13 ACK"
+    entity_category: diagnostic
+    update_interval: never
+
+# Reads U13's replies. A reply counts only if it starts with 0xAF, has dir 0x02, the
+# length field fits, and the XOR of the whole frame is 0x00.
+interval:
+  - interval: 50ms
+    then:
+      - lambda: |-
+          static uint8_t rx_buf[128];
+          static size_t rx_len = 0;
+          uint8_t b = 0;
+          while (id(u13_bus).available() && rx_len < sizeof(rx_buf)) {
+            id(u13_bus).read_byte(&b);
+            rx_buf[rx_len++] = b;
+          }
+          size_t idx = 0;
+          while (idx < rx_len) {
+            if (rx_buf[idx] != 0xAF) { idx++; continue; }
+            if (rx_len - idx < 6) break;
+            uint16_t plen = rx_buf[idx + 3] | (static_cast<uint16_t>(rx_buf[idx + 4]) << 8);
+            if (plen > 32) { idx++; continue; }
+            size_t flen = 6 + plen;
+            if (rx_len - idx < flen) break;
+            uint8_t x = 0;
+            for (size_t i = 0; i < flen; i++) x ^= rx_buf[idx + i];
+            if (x == 0 && rx_buf[idx + 1] == 0x02) {
+              id(ack_count) += 1;
+              id(u13_ack_sensor).publish_state(id(ack_count));
+              char msg[80];
+              if (rx_buf[idx + 2] == 0x0B && plen == 4) {
+                uint16_t mc = rx_buf[idx + 5] | (static_cast<uint16_t>(rx_buf[idx + 6]) << 8);
+                snprintf(msg, sizeof(msg), "Mode %u @ %u%% (%s) [XOR OK]",
+                         (unsigned)mc, (unsigned)rx_buf[idx + 7], rx_buf[idx + 8] ? "ON" : "OFF");
+              } else if (rx_buf[idx + 2] == 0x07) {
+                snprintf(msg, sizeof(msg), "Power OFF (0x07 ACK) [XOR OK]");
+              } else {
+                snprintf(msg, sizeof(msg), "Cmd 0x%02X (%uB) [XOR OK]", rx_buf[idx + 2], (unsigned)plen);
+              }
+              id(last_u13_ack_text).publish_state(msg);
+              idx += flen;
+            } else {
+              idx++;
+            }
+          }
+          if (idx > 0) {
+            if (idx < rx_len) memmove(rx_buf, rx_buf + idx, rx_len - idx);
+            rx_len -= idx;
+          }
