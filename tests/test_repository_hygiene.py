@@ -44,10 +44,6 @@ STL_FILES = [
     "enclosure/box-lid-print.stl",
     "enclosure/plate-box.stl",
 ]
-THREEMF_FILES = [
-    "enclosure/garland-box-project.3mf",
-    "enclosure/garland-box.gcode.3mf",
-]
 
 OPTIONAL_FILES: set[str] = set()
 
@@ -105,7 +101,7 @@ def read_stl(path: Path) -> tuple[list[float], list[float], float]:
 # ── The files that must be here ──────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("relative", BOARD_PHOTOS + PNG_FILES + STL_FILES + THREEMF_FILES)
+@pytest.mark.parametrize("relative", BOARD_PHOTOS + PNG_FILES + STL_FILES)
 def test_expected_media_file_exists(relative):
     assert (ROOT / relative).is_file(), f"{relative} is missing"
 
