@@ -14,7 +14,7 @@ Where each number comes from:
     MEASURED  caliper measurement of the sample unit
     PHOTO     read off photographs of the sample unit, good to about 1 mm
 
-Run it to rebuild both STL files and repeat every clearance check:
+Run it to rebuild the STL files and repeat every clearance check:
 
     pip install manifold3d trimesh numpy     # manifold3d 3.x and 4.x both work
     python enclosure/build_enclosure.py                 # writes next to this file
@@ -213,6 +213,11 @@ def tray():
 
 
 def lid():
+    """Flat plate with a thin rim that locates it and snaps it on. Nothing else hangs into the case.
+
+    The first printed lid also had hold-down posts, a wire curtain and a lip over the prong plate.
+    They got in the way on the sample build, so they are gone (they are in the v0.1.0 tag).
+    """
     lid_ = M.batch_hull([ez_(plan(0, 4.0), ZT, H - 1.0), ez_(plan(1.0, 3.0), H - 0.01, H)])
     q = 0.2
     z0 = ZT - 3.6
@@ -227,39 +232,6 @@ def lid():
     lid_ += box(2.4 + q, 2.4 + q + 1.5, CAPL / 2 + 3, bay1 - 9, z0, ZT + 0.1) + box(
         L - 2.4 - q - 1.5, L - 2.4 - q, 30, bay1 - 9, z0, ZT + 0.1
     )
-    # Holds the stock cap's top edge, front and back
-    wide = CAPL / 2 - 1.6
-    lid_ += box(0.8, LIP, -wide + 0.25, wide - 0.25, ZT - 2.1, ZT + 0.1) + box(
-        xs + 0.1, xs + 2.0, yL + 0.6, yR - 1, ZT - 4.2, ZT + 0.1
-    )
-    # Holds the prong plate's top edge
-    bw = PW / 2 - 4 - 0.25
-    lid_ += (
-        box(xo + 0.1, L - 0.2, pyc - bw, pyc + bw, pz1 - 3.6, ZT + 0.1)
-        + box(xi - 2.5, xi - 0.1, yl - GC + 0.3, yr + GC - 0.3, pz1 - 3.2, ZT + 0.1)
-        + box(xi - 0.1, xo + 0.1, pyc - bw, pyc + bw, pz1 + 0.6, ZT + 0.1)
-    )
-    # Wire curtain: keeps loose low-voltage wires off the mains end of the board
-    lid_ += (
-        box(XW + 0.3, XW + 2.1, yL + 2.2, 12.6, 29.2, ZT + 0.1)
-        + box(XW + 0.3, XW + 2.1, 5.6, 12.6, zt + 5, ZT + 0.1)
-        + box(XW + 0.3, XW + 2.1, 12.5, 19.6, 36, ZT + 0.1)
-        + box(XW + 0.3, XW + 2.1, 19.5, yR - 0.3, 29.2, ZT + 0.1)
-    )
-    lid_ += box(XW + 3, xi - 4, DIV[1] + 0.2, DIV[1] + 1.6, ZT - 3, ZT + 0.1)
-    # Two posts that hold the ESP32 down on its pads
-    yc = ey0 + EW / 2
-    for a, b in ((ex0 + 0.2, ex0 + 1.6), (ex0 + EL - 1.6, ex0 + EL - 0.2)):
-        lid_ += box(
-            a - (1.6 if a < 30 else 0), b + (0 if a < 30 else 1.6), yc - 3.5, yc + 3.5, ez + ET + 3, ZT + 0.1
-        ) + box(a, b, yc - 3.5, yc + 3.5, ez + ET + 0.25, ez + ET + 3.1)
-    # Fingers that keep the garland board down
-    for xa, xb, ya, yb in (
-        (12.3, 16.3, yL + 0.25, yl + 1.2),
-        (53.6, 56.6, yL + 0.25, yl + 1.2),
-        (60.4, 64.4, yr - 1.2, yR - 0.25),
-    ):
-        lid_ += box(xa, xb, ya, yb, zt + 0.25, ZT + 0.1)
     # M3 clearance bores and countersinks
     for x, y in SCR:
         lid_ -= cz(x, y, 1.7, ZT - 5, H + 1) + cz(x, y, 1.7, H - 1.5, H + 0.01, 3.2)
@@ -286,6 +258,7 @@ def parts():
     d["white button"] = exx(CS.circle(6.3, SEG).translate((CAPL / 2 - 16.9, caplo + 13.8)), LIP - 0.3, LIP + 0.1)
     pc = (-(CAPL / 2 - 11.4), caplo + 17.8)
     d["post"] = exx(CS.circle(6.25, SEG).translate(pc) - CS.circle(4.9, SEG).translate(pc), LIP - 15, LIP + 0.1)
+    # In the photo of the sample the plate reaches the lid, higher than this. The lid clears both.
     d["plug plate"] = box(xi + 0.1, xi + 0.1 + PT, pyc - PW / 2, pyc + PW / 2, pz0, pz1)
     d["blades"] = sum(
         (box(x1 - 5, xo + 17, pyc + s * 6.35 - 0.75, pyc + s * 6.35 + 0.75, zc - 3.175, zc + 3.175) for s in (-1, 1)),
@@ -323,7 +296,7 @@ def save(m, path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Rebuild the enclosure STL files and repeat the clearance checks.")
-    ap.add_argument("--out", type=Path, default=HERE, help="where box-tray.stl and box-lid-print.stl go")
+    ap.add_argument("--out", type=Path, default=HERE, help="where the three STL files go")
     ap.add_argument("--parts", type=Path, help="also save the assembled lid and the hardware stand-ins here")
     args = ap.parse_args(argv)
 
@@ -403,11 +376,11 @@ def main(argv=None):
                     if ov > 0.01:
                         bad += 1
                         print("  FLOAT hit", n, q, dx, round(dy, 2), round(ov, 2))
-    # 5. The prong plate clears its groove through its own free play.
-    for dz in (-0.7, 0, 0.5):
+    # 5. The prong plate clears its groove through its own free play, all the way up to the lid.
+    for dz in (-0.7, 0, 0.5, 2.4, ZT - pz1 - 0.05):
         for dy in (-0.75, 0, 0.75):
             for q, sh in (("tray", T), ("lid", Li)):
-                ov = ((d["plug plate"] + d["blades"]).translate((0, dy, dz)) ^ sh).volume()
+                ov = ((d["plug plate"] + d["blades"]).translate((0, dy, float(dz))) ^ sh).volume()
                 if ov > 0.01:
                     bad += 1
                     print("  PLATE hit", q, dy, dz, round(ov, 2))
@@ -419,10 +392,18 @@ def main(argv=None):
         "120 V parts to ESP32 side", round(hv.min_gap(esp, 60), 1),
         " to screw holes", round(min(hv.min_gap(cz(x, y, 1.5, ZT - 13, H), 60) for x, y in SCR), 1),
     )
+    print("slot above the prong plate if it sits as measured, mm", round(ZT - pz1, 1))
     print("PROBLEMS", bad)
 
     # The lid prints upside down, flat on its outer face.
-    save(Li.rotate((180, 0, 0)).translate((0, 0, H)), args.out / "box-lid-print.stl")
+    lid_print = Li.rotate((180, 0, 0)).translate((0, 0, H))
+    save(lid_print, args.out / "box-lid-print.stl")
+    # Both parts side by side, 8 mm apart, for a single print plate.
+    a, b = T.bounding_box(), lid_print.bounding_box()
+    save(
+        T.translate((-a[0], -a[1], -a[2])) + lid_print.translate((a[3] - a[0] + 8 - b[0], -b[1], -b[2])),
+        args.out / "plate-box.stl",
+    )
     return 0 if bad == 0 else 1
 
 

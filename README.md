@@ -14,6 +14,10 @@
 
 ![Grand Duchess Garland Live in Home Assistant](docs/images/home-assistant-live.png)
 
+![The garland lit in its box, running from the 3D-printed case](photos/05-garland-lit-from-printed-case.jpg)
+
+<sub>First light, 16 December 2026. The case here is a PLA test print, run for a short time and watched. Use flame-rated plastic for yours and keep it off fabric.</sub>
+
 > [!CAUTION]
 > **This controller plugs straight into a 120 V wall outlet and has mains voltage on its board.**
 > Never plug it in while it is open. Never connect USB to the ESP32 while the controller is plugged in.
@@ -65,8 +69,9 @@ over your own Wi-Fi.
 This is not a low-voltage gadget. The board is the garland's 120 V AC to 18 V DC power supply, and its
 wall prongs clip directly onto it.
 
-- **NEVER plug the controller into 120 V AC mains while it is open.** Every measurement and every test in
-  this repository was made with the board unplugged and powered at 3.3 V from an external low-voltage source (Flipper Zero `3V3`).
+- **NEVER plug the controller into 120 V AC mains while it is open.** Every measurement in this repository was
+  made with the board unplugged and powered at 3.3 V from an external low-voltage source (Flipper Zero
+  `3V3`). It went on the wall only once the case was closed.
 - **NEVER connect USB power to the ESP32 while the `H5 V3.3` wire is connected, or while the controller is
   plugged into AC mains.** Two supplies would fight over one rail, and your computer would be tied to a
   board that is on the wall. The safe order is:
@@ -211,7 +216,7 @@ controller board **and** the ESP32 DevKit V1 and still plugs into a wall outlet.
   <tr>
     <td align="center" width="50%">
       <a href="enclosure/renders/box-front.png"><img src="enclosure/renders/box-front.png" width="420" alt="CAD render of the closed enclosure, front three-quarter view"></a><br>
-      <sub><b>Front.</b> Snap lid with four M3 screws as a backup.</sub>
+      <sub><b>Front.</b> Flat snap lid, with holes for four M3 screws.</sub>
     </td>
     <td align="center" width="50%">
       <a href="enclosure/renders/box-back.png"><img src="enclosure/renders/box-back.png" width="420" alt="CAD render of the closed enclosure, rear three-quarter view with the wall prongs"></a><br>
@@ -220,14 +225,15 @@ controller board **and** the ESP32 DevKit V1 and still plugs into a wall outlet.
   </tr>
 </table>
 
-- A **`4.2 mm` solid divider wall** stands between the mains end of the board and the ESP32 bay, and a
-  **wire curtain** on the lid keeps loose low-voltage wires off the mains parts.
+- A **`4.2 mm` solid divider wall** stands between the mains end of the board and the ESP32 bay. The lid is a
+  plain flat plate, so **tape the loose wires down** in the ESP32 bay.
+- **Cover any gap above the prong plate** before you plug in. It opens onto the mains end of the board.
 - The **ESP32 USB port is closed in**. Once the lid is on, updates are wireless.
 - The **stock green front cap and rear prong plate are reused**, each gripped in its own groove.
 - For a permanent wall build, use a **UL94 V-0 flame-rated filament** (`FR-PC`, `FR-ABS`, `FR-PETG`); plain `PETG`/`ABS`/`ASA` are `UL94 HB` (not flame-retardant), and `PLA` is for dry test-fitting only. Indoor use only.
 
-These pictures are CAD renders. The model passes its own clearance checks, and the front-cap groove was
-proven on a printed fit tray. A complete printed case has not been fit-tested yet; see
+These four pictures are CAD renders; the photo at the top is the real one. One complete case has been printed,
+closed up and run on the wall. Its lid is held with hot glue, so the snaps and screws are not proven; see
 [`enclosure/README.md`](enclosure/README.md) for the files, print settings, assembly and what is still open.
 
 ## Home Assistant entities
@@ -293,8 +299,8 @@ af 02 07 07 00 00 00 00 00 00 00 aa 07  U13 -> host: power OFF [XOR OK]
 
 ## What is verified, and how
 
-Everything below was done on the author's own unit in December 2026, with the controller **unplugged from
-mains** and its logic powered at 3.3 V through `H5`.
+Everything below was done on the author's own unit in December 2026. All but the last two rows were done with
+the controller **unplugged from mains** and its logic powered at 3.3 V through `H5`.
 
 | Claim | Evidence |
 |---|---|
@@ -306,18 +312,20 @@ mains** and its logic powered at 3.3 V through `H5`.
 | Brightness between the presets | 15 %, 35 % and 50 % sent; `U13` echoed each value back |
 | ESPHome build | Compiled on ESPHome `2026.10.0`, flashed to an ESP32 DevKit V1 |
 | Soldered five-wire harness, end to end | 5 of 5 Home Assistant actions acknowledged one-for-one by `U13` |
+| Closed case on 120 V, ESP32 fed from the controller's own `3.3 V` rail | ESP32 online over Wi-Fi with no USB; an on and an off command both acknowledged by `U13` |
+| Garland lit from Home Assistant | Steady Warm White at 50 %, acknowledged by `U13` and [photographed](photos/05-garland-lit-from-printed-case.jpg) |
 
 **Not verified yet.** These are the honest gaps; treat them as open until you have checked them yourself:
 
-- The finished build running on wall power, with the ESP32 fed from the controller's own `3.3 V` rail.
-  The rail was built to carry the stock radio, and that radio is off, but the load was not measured.
-- Light output at in-between brightness on a lit string. The bench ran at 3.3 V with no 18 V supply, so
-  the proof is `U13`'s acknowledgement, not a light meter.
+- Long runs. The finished build has run on wall power for minutes, not days. The load on the `3.3 V` rail and
+  the temperature inside the case have not been measured.
+- How much light each brightness step gives. The garland lights at 50 %, but nobody has measured or compared
+  the levels.
 - Brightness values other than 15, 35, 50 and 100.
 - The timer's 6 h / 18 h cycle. The frames are replayed exactly as the stock radio sends them; nobody
   watched the clock.
 - The `H4 KEY` button input on the ESP32.
-- A complete printed enclosure with the hardware inside.
+- The enclosure's snap beads and screw bores. The sample's lid is hot-glued.
 
 ## Layout
 

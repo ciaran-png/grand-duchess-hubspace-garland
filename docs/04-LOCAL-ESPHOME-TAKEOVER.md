@@ -190,17 +190,19 @@ Only when the dry run is clean:
 
 1. Unplug the ESP32's USB cable. Disconnect the bench supply.
 2. Push **wire 3's socket onto the ESP32 `3V3` pin**. The ESP32 now takes its power from the controller.
-3. Seat both boards in the [enclosure](../enclosure/README.md), fit the lid and its four screws.
-4. Screw the garland onto the output socket, then plug the controller into the wall.
+3. Seat both boards in the [enclosure](../enclosure/README.md). Tape the loose wires down on the ESP32 side, fit
+   the lid, and cover any gap above the prong plate.
+4. Power it up once with **no lights attached**, from a switched power strip, and check that the ESP32 comes
+   online. Switch off, screw the garland onto the output socket, and switch back on.
 
 From this point the USB port is closed in and stays that way. **Never connect USB while the `3V3` wire is
 on or while the controller is plugged in.**
 
 > [!NOTE]
-> **Status of this last step.** Everything up to the dry run was verified on the author's unit. Running
-> the finished build on wall power, with the ESP32 fed from the controller's own 3.3 V rail, had not been
-> verified when this was written. The reasoning for it: that rail was built to carry the stock radio,
-> whose manual specifies 400 to 450 mA peaks, and that radio is now held off. If your ESP32 resets when
+> **Status of this last step.** It works on the author's unit: closed up, on 120 V, with the ESP32 fed from
+> the controller's own 3.3 V rail and the garland lit. That was a run of minutes, and the load on the rail
+> was not measured. The rail was built to carry the stock radio, whose manual specifies 400 to 450 mA
+> peaks, and that radio is now held off. If your ESP32 resets when
 > Wi-Fi is busy, add a `470 µF` capacitor across its `3V3` and `GND` pins, stripe to ground.
 
 On first power-up, check in Home Assistant that the device comes online, that `WiFi Signal` is reasonable,
@@ -351,5 +353,5 @@ What does not come back is the factory seal. A controller that has been cut open
   The config sends only the power-off frame, so turn the timer switch off yourself if you want it cleared.
 - **The timer has one length.** Only the 360-minute frame is known.
 - **The button input is untested**, as noted above.
-- **Brightness is sent as given.** Values 15, 35, 50 and 100 were acknowledged on the bench. Light output
-  across the range has not been measured on a lit string.
+- **Brightness is sent as given.** Values 15, 35, 50 and 100 were acknowledged on the bench, and the garland
+  lights at 50. Light output across the range has not been measured.

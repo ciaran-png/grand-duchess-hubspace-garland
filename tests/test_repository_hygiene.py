@@ -25,6 +25,7 @@ BOARD_PHOTOS = [
     "photos/02-radio-board-module-side-U13-H4.jpg",
     "photos/03-main-board-underside.jpg",
     "photos/04-board-top-second-angle.jpg",
+    "photos/05-garland-lit-from-printed-case.jpg",
     "photos/crops/c1-H5-header-and-H4-labels.jpg",
     "photos/crops/c2-U13-H2-X2-U9-ANT1-H4.jpg",
     "photos/crops/c3-H4-pin-row-module-side.jpg",
@@ -38,6 +39,7 @@ PNG_FILES = [
     "enclosure/renders/box-closed.png",
     "enclosure/renders/box-front.png",
     "enclosure/renders/box-back.png",
+    "enclosure/renders/box-lid.png",
 ]
 STL_FILES = [
     "enclosure/box-tray.stl",
@@ -205,7 +207,7 @@ def test_enclosure_script_rebuilds_the_shipped_stl(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.strip().splitlines()[-1] == "PROBLEMS 0"
     assert "outside [{}, {}, {}]".format(*ENCLOSURE_SIZE) in result.stdout
-    for name in ("box-tray.stl", "box-lid-print.stl"):
+    for name in ("box-tray.stl", "box-lid-print.stl", "plate-box.stl"):
         built_lo, built_hi, built_volume = read_stl(tmp_path / name)
         ship_lo, ship_hi, ship_volume = read_stl(ROOT / "enclosure" / name)
         assert built_lo == pytest.approx(ship_lo, abs=0.01)

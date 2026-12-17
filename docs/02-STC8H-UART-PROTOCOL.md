@@ -146,9 +146,9 @@ What this proves, and what it does not:
 - **Proven:** `U13` accepts brightness values that the app never sends, and echoes back the exact value
   it was given (15, 35, 50, 100).
 - **Not tested:** the other 96 values. Nothing suggests they behave differently, but they were not sent.
-- **Not measured:** light output. The bench ran at 3.3 V with no 18 V supply, so the string was dark.
-  That `U13` turns each value into a distinct brightness level is expected, and is not yet confirmed with
-  the garland lit.
+- **Not measured:** light output. The bench ran at 3.3 V with no 18 V supply, so the string was dark. The
+  garland has since been lit at 50 on wall power. That `U13` turns each value into a distinct brightness
+  level is expected, and has not been compared level by level.
 
 ## 4. `Cmd 0x07`: power off
 
