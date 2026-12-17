@@ -52,6 +52,9 @@ over your own Wi-Fi.
   own command (`Cmd 0x0B`) carries brightness as a plain number from 1 to 100, and on the bench the
   `STC8H1K08` accepted and acknowledged every in-between value sent to it (15 %, 35 %, 50 %), echoing
   each one back. [Doc 02](docs/02-STC8H-UART-PROTOCOL.md) has the exact bytes.
+- **Smooth fades, run by the ESP32.** On, off and brightness changes fade over 1.5 s, mostly in 1 % steps,
+  each one sent as soon as `U13` confirms the last. Set `fade_time` to taste, or give a `transition` in any
+  Home Assistant action. On the finished unit, 464 of 464 fade commands were acknowledged.
 - **All 10 onboard effects.** Mode codes `20001..20010` (`0x4E21..0x4E2A`), from Steady Warm White to Demo.
 - **The 6 h on / 18 h off hardware timer** (`Cmd 0x0C`), as a Home Assistant switch.
 - **Live two-way telemetry.** `U13` answers each command with an `0xAF 0x02` frame. The config checks its
@@ -118,7 +121,7 @@ the command line).
 2. **Open the unplugged controller** and solder the five wires shown in the
    [wiring guide](#minimal-solder-wiring-guide). Leave the `3V3` wire off the ESP32 for now.
 3. **Dry-run it at 3.3 V on the bench**, still unplugged from the wall. Toggle the light in Home Assistant
-   and watch `U13 Valid ACKs` rise one-for-one with `Frames Sent`.
+   and watch `U13 Valid ACKs` rise one-for-one with `Frames Sent` (a fade is many frames).
 4. **Unplug USB, fit the `3V3` wire, close the enclosure**, and only then plug the controller into the
    garland and the wall.
 
@@ -242,7 +245,7 @@ With the device named `grand-duchess-garland`, Home Assistant shows:
 
 | Entity | What it does |
 |---|---|
-| `light.grand_duchess_garland_garland` | On, off, brightness in 1 % steps, and the ten effects |
+| `light.grand_duchess_garland_garland` | On, off, brightness in 1 % steps with smooth fades, and the ten effects |
 | `select.grand_duchess_garland_effect_mode` | The same ten modes as a dropdown. Picking one turns the light on |
 | `switch.grand_duchess_garland_6h_hardware_timer` | Starts or clears the 6 h on / 18 h off timer |
 | `sensor.grand_duchess_garland_frames_sent` | Diagnostic. Light and effect frames sent to `U13` since boot |
@@ -271,7 +274,7 @@ AF | dir | cmd | len_lo | len_hi | payload … | checksum        XOR of all byte
 | Timer on, 6 h (`0x0C`) | `AF 01 0C 04 00 01 68 01 00 CE` (`0x0168` = 360 min) | Not captured |
 | Timer clear (`0x0C`) | `AF 02 0C 00 00 A1` | Not captured |
 
-Keep frames at least `45 ms` apart, as the ESPHome config does. The full specification, with every captured vector, is
+Wait for each reply before the next frame, as the ESPHome config does, or keep frames `45 ms` apart. The full specification, with every captured vector, is
 [doc 02](docs/02-STC8H-UART-PROTOCOL.md). [`tools/stc8h_protocol.py`](tools/stc8h_protocol.py) builds and
 decodes the frames:
 

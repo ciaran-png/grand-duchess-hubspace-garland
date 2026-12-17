@@ -78,8 +78,8 @@ MAX_BRIGHTNESS = 100
 #: The stock button timer: 6 hours on, then 18 hours off, repeating daily.
 TIMER_6H_MINUTES = 360
 
-#: Leave at least this long between frames so U13 finishes sending its
-#: acknowledgement before the next command arrives.
+#: Leave at least this long between frames if you do not wait for U13's
+#: acknowledgement. The ESPHome config waits for it, and then needs only 15 ms.
 MIN_FRAME_GAP_MS = 45
 
 #: Bytes before the payload (SOF, dir, cmd, len_lo, len_hi) plus the checksum.

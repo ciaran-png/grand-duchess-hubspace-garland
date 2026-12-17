@@ -145,7 +145,9 @@ What this proves, and what it does not:
 
 - **Proven:** `U13` accepts brightness values that the app never sends, and echoes back the exact value
   it was given (15, 35, 50, 100).
-- **Not tested:** the other 96 values. Nothing suggests they behave differently, but they were not sent.
+- **Every whole percent has since been sent.** On wall power, slow fades from 100 to 1 and back to 100 sent
+  99 frames each way, one per percent, and `U13` acknowledged all of them. Only the last reply of each fade
+  was read value by value.
 - **Not measured:** light output. The bench ran at 3.3 V with no 18 V supply, so the string was dark. The
   garland has since been lit at 50 on wall power. That `U13` turns each value into a distinct brightness
   level is expected, and has not been compared level by level.
@@ -208,12 +210,26 @@ ESPHome config sends it when the timer switch is turned off.
 |---|---|---|
 | Frame duration | 10 bytes take about 0.87 ms at `115200` baud | Arithmetic |
 | Acknowledgement delay | Under 250 ms | Upper bound only: every reply was there when the bench script looked, 250 ms after sending. Not timed more finely |
-| **Gap between commands** | **At least 45 ms** | The rule the ESPHome config enforces, so that `U13` has finished its reply before the next command starts |
+| **Gap between commands** | **Wait for the reply, then at least 15 ms after the last command** | What the ESPHome config does. Proven on the finished unit, see below |
+| Gap if you do not wait for replies | At least 45 ms | A design margin, not a measured limit. Also used after timer frames, whose reply is unknown |
 
-The 45 ms gap is a design margin, not a measured limit. The verified runs spaced their commands 0.25 to
-0.8 s apart, and every one was acknowledged. Tighter spacing was not characterised from the takeover
-side, so keep to 45 ms or more: a brightness slider that sends a frame per step must be rate-limited, which
-the ESPHome config does.
+Measured on the finished unit, on wall power, with the fades running on the ESP32:
+
+| Change | Commands | Acknowledged |
+|---|---|---|
+| 35 to 60 % over 5 s | 25 | 25 |
+| 60 to 100 % over 1.5 s | 40 | 40 |
+| 100 % to off over 1.5 s | 70 | 70 |
+| Off to 100 % over 1.5 s | 65 | 65 |
+| 100 to 1 % over 6 s | 99 | 99 |
+| 1 to 100 % over 6 s | 99 | 99 |
+| Twinkle, 100 to 35 % over 5 s | 65 | 65 |
+
+So `U13` keeps up with 65 to 70 commands in 1.5 s. How much faster it could go was not tried.
+
+**Not known:** whether `U13` also saves each command in its own memory. Chips like this have a limited number
+of memory writes, so it is worth knowing before you run fades non-stop. The ESP32 sends the saved state
+itself after a power cut, so it does not depend on `U13` remembering anything.
 
 For reference, the stock radio does not always wait. It sends power-off and timer-clear back to back
 (section 4), and once sent two mode frames in a single burst. Whether `U13` acknowledged both was not

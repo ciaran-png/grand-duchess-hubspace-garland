@@ -159,17 +159,19 @@ unplugged from the wall throughout.
    the free socket of wire 3, which leads to `H5 V3.3`, and the negative lead to ground. The unused square
    hole `H2-4` is a convenient ground.
 3. Plug the ESP32 into USB.
-4. In Home Assistant, work through the table and watch the three diagnostic entities.
+4. In Home Assistant, work through the table and watch the three diagnostic entities. They update once a
+   change has settled. A fade is many frames, so what matters is that both counts rise by the **same** number.
 
 | Action in Home Assistant | `Frames Sent` | `U13 Valid ACKs` | `Last U13 ACK` |
 |---|---|---|---|
 | Turn the light on, effect Steady Warm White, 100 % | +1 | +1 | `Mode 20001 @ 100% (ON) [XOR OK]` |
-| Set brightness to 35 % | +1 | +1 | `Mode 20001 @ 35% (ON) [XOR OK]` |
+| Set brightness to 35 % | about +60 | the same | `Mode 20001 @ 35% (ON) [XOR OK]` |
 | Set **Effect Mode** to Twinkle Warm White | +1 | +1 | `Mode 20003 @ 35% (ON) [XOR OK]` |
 | Set **Effect Mode** to Demo | +1 | +1 | `Mode 20010 @ 35% (ON) [XOR OK]` |
-| Turn the light off | +1 | +1 | `Power OFF (0x07 ACK) [XOR OK]` |
+| Turn the light off | about +35 | the same | `Power OFF (0x07 ACK) [XOR OK]` |
 
-That is the sequence that passed five for five on the author's soldered harness.
+The author's soldered harness passed this sequence five for five before fades were added, with one frame per
+change.
 
 The garland stays dark during this test. With 3.3 V on the logic rail and no mains there is no 18 V for
 the LEDs. The proof is that `U13` answers every command with the right bytes.
@@ -178,9 +180,9 @@ If the acknowledgement count does not move:
 
 | Symptom | Look at |
 |---|---|
-| `Frames Sent` rises, `U13 Valid ACKs` stays put | Wires 4 and 5 swapped, a cold joint on `H2`, or no ground |
+| `Frames Sent` rises by three per change, `U13 Valid ACKs` stays put | Each frame is tried three times and nothing answers: wires 4 and 5 swapped, a cold joint on `H2`, or no ground |
 | Nothing rises | The ESP32 is not connected to Home Assistant, or the light is already in the state you asked for. A state that was already sent is not sent again |
-| Counts jump by more than one, or the text is garbled | The stock radio is running. Check wire 1 (`RST`) and both ground sockets |
+| `U13 Valid ACKs` climbs on its own, or the text is garbled | The stock radio is running. Check wire 1 (`RST`) and both ground sockets |
 | The bench supply hits its current limit | Disconnect at once and look for a short between `H5 #5` and `H5 #7`. If there is none and the voltage only sags, raise the limit in small steps |
 | `U13` seems dead | Measure `H2-1` against `H2-4`. It should read about 2.95 V |
 
@@ -225,7 +227,7 @@ Entity ids below assume `device_name: grand-duchess-garland`.
 
 | Entity | Notes |
 |---|---|
-| `light.grand_duchess_garland_garland` | Brightness 1 to 100 %. Ten effects. Changes are sent as single frames, with no fading by the ESP32 |
+| `light.grand_duchess_garland_garland` | Brightness 1 to 100 %. Ten effects. On, off and brightness changes fade over `fade_time` (1.5 s), or over the `transition` you give. Picking an effect switches at once |
 | `select.grand_duchess_garland_effect_mode` | Same modes as the light's effect list. Selecting one turns the light on |
 | `switch.grand_duchess_garland_6h_hardware_timer` | On sends the 6 h timer frame, off sends timer-clear |
 | `sensor.grand_duchess_garland_frames_sent` | Counts light and effect frames since boot |
@@ -268,6 +270,16 @@ automation:
       - action: light.turn_off
         target:
           entity_id: light.grand_duchess_garland_garland
+```
+
+A ten-minute fade to off, run entirely on the ESP32 from one command:
+
+```yaml
+action: light.turn_off
+target:
+  entity_id: light.grand_duchess_garland_garland
+data:
+  transition: 600
 ```
 
 Dim to a night-light level when the TV starts playing, and come back up afterwards:
@@ -348,10 +360,13 @@ What does not come back is the factory seal. A controller that has been cut open
 ## 11. Known gaps in the config
 
 - **The timer switch is optimistic.** It shows what was last sent, not what `U13` is doing. `U13`'s reply
-  to the timer frames has not been captured, and timer frames are not counted in `Frames Sent`.
+  to the timer frames has not been captured. Timer frames count in `Frames Sent`, so that count can run ahead
+  of the replies after you use the timer.
 - **Light off does not clear the timer.** The stock radio sends timer-clear right after every power-off.
   The config sends only the power-off frame, so turn the timer switch off yourself if you want it cleared.
 - **The timer has one length.** Only the 360-minute frame is known.
 - **The button input is untested**, as noted above.
-- **Brightness is sent as given.** Values 15, 35, 50 and 100 were acknowledged on the bench, and the garland
-  lights at 50. Light output across the range has not been measured.
+- **Brightness is sent as given.** Every percent from 1 to 100 has been sent and acknowledged. Light output
+  across the range has not been measured, and near 1 % the single steps may be visible, because the chip takes
+  whole percents only.
+- **An effect starts without a fade.** ESPHome cannot fade and start an effect in the same action.

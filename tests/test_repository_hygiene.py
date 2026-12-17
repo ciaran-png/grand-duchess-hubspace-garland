@@ -116,6 +116,7 @@ def test_core_layout_exists():
         "esphome/grand-duchess-garland-takeover.yaml", "esphome/secrets.example.yaml",
         "enclosure/README.md", "enclosure/build_enclosure.py",
         "tools/stc8h_protocol.py", "scripts/audit_no_secrets.py", "scripts/generate_wiring_guide.py",
+        "tests/test_link_loop.py",
     ):
         assert (ROOT / relative).is_file(), f"{relative} is missing"
     assert (ROOT / "docs" / "images").is_dir()

@@ -385,14 +385,16 @@ def test_esphome_mode_frame_template_matches_the_library(esphome_yaml):
 
 def test_esphome_uart_and_spacing_match_the_library(esphome_yaml):
     assert f"baud_rate: {proto.BAUD_RATE}" in esphome_yaml.split("uart:", 1)[1].split("globals:", 1)[0]
-    assert f"if (dt < {proto.MIN_FRAME_GAP_MS}) delay({proto.MIN_FRAME_GAP_MS} - dt);" in esphome_yaml
+    # State frames wait for U13's reply; timer frames, whose reply is unknown, keep the fixed gap.
+    assert f"gap_ms = {proto.MIN_FRAME_GAP_MS};" in esphome_yaml
+    assert "if (!waiting && since >= gap_ms)" in esphome_yaml
     assert 'initial_value: "0x4E21"' in esphome_yaml
 
 
 def test_esphome_has_substitution_defaults_and_no_inline_secrets(esphome_yaml):
     block = esphome_yaml.split("\nsubstitutions:", 1)[1].split("\nesphome:", 1)[0]
     keys = re.findall(r"^  ([a-z_]+):", block, flags=re.M)
-    assert keys == ["device_name", "friendly_name", "uart_tx_pin", "uart_rx_pin", "button_pin"]
+    assert keys == ["device_name", "friendly_name", "uart_tx_pin", "uart_rx_pin", "button_pin", "fade_time"]
     for key in ("wifi_ssid", "wifi_password", "api_encryption_key", "ota_password"):
         assert f"!secret {key}" in esphome_yaml
     assert not re.search(r"^\s*(ssid|password|key):\s*(?!\!secret)\S", esphome_yaml, flags=re.M)

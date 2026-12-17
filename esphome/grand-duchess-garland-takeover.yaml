@@ -10,8 +10,9 @@
 # Hubspace behaviour.
 #
 # What you get that the stock app does not offer: brightness in 1 % steps from 1 to 100
-# (the app has three presets), next to all ten built-in effects, the 6 h on / 18 h off
-# timer, and a count of U13's checksum-verified acknowledgements.
+# (the app has three presets), smooth fades that run on the ESP32 itself, all ten built-in
+# effects, the 6 h on / 18 h off timer, and a count of U13's checksum-verified
+# acknowledgements.
 #
 # WIRING (five through-hole solder points, no surface-mount work)
 #
@@ -57,6 +58,7 @@ substitutions:
   uart_tx_pin: GPIO25                     # -> 1 kOhm -> H2-2 (U13 RxD)
   uart_rx_pin: GPIO26                     # <- H2-3 (U13 TxD)
   button_pin: GPIO27                      # optional: -> 1 kOhm -> H4 KEY
+  fade_time: 1500ms                       # on, off and brightness changes; 0s = no fade
 
 esphome:
   name: ${device_name}
@@ -123,70 +125,25 @@ globals:
   - id: last_tx_ms
     type: uint32_t
     initial_value: "0"
-
-# Builds and sends one frame for the current state:
-#   on  -> Cmd 0x0B  AF 01 0B 04 00 [mode_lo] [mode_hi] [percent 1..100] 01 [xor]
-#   off -> Cmd 0x07  AF 01 07 07 00 00 00 00 00 00 00 00 AE
-# The last byte makes the XOR of the whole frame 0x00. A state that was already sent
-# is not sent again.
-script:
-  - id: send_u13_state
-    mode: queued
-    max_runs: 4
-    then:
-      - lambda: |-
-          // Keep frames at least 45 ms apart so U13 finishes sending its 0x02
-          // acknowledgement before the next command arrives.
-          uint32_t now = millis();
-          uint32_t dt = now - id(last_tx_ms);
-          if (dt < 45) delay(45 - dt);
-
-          if (!id(cur_on)) {
-            if (id(last_sent_sig) == 0) return;
-            id(last_sent_sig) = 0;
-            const uint8_t off_frame[13] = {0xAF, 0x01, 0x07, 0x07, 0x00, 0, 0, 0, 0, 0, 0, 0, 0xAE};
-            id(u13_bus).write_array(off_frame, sizeof(off_frame));
-            id(last_tx_ms) = millis();
-            id(tx_count) += 1;
-            id(frames_sent_sensor).publish_state(id(tx_count));
-            return;
-          }
-          uint16_t mode = id(cur_mode_code);
-          uint8_t pct = id(cur_pct);
-          if (pct < 1) pct = 1;
-          if (pct > 100) pct = 100;
-          uint32_t sig = (static_cast<uint32_t>(mode) << 16) | (static_cast<uint32_t>(pct) << 8) | 1U;
-          if (sig == id(last_sent_sig)) return;
-          id(last_sent_sig) = sig;
-
-          uint8_t frame[10] = {
-            0xAF, 0x01, 0x0B, 0x04, 0x00,
-            static_cast<uint8_t>(mode & 0xFF),
-            static_cast<uint8_t>((mode >> 8) & 0xFF),
-            pct,
-            0x01,
-            0x00
-          };
-          uint8_t x = 0;
-          for (int i = 0; i < 9; i++) x ^= frame[i];
-          frame[9] = x;
-          id(u13_bus).write_array(frame, sizeof(frame));
-          id(last_tx_ms) = millis();
-          id(tx_count) += 1;
-          id(frames_sent_sensor).publish_state(id(tx_count));
+  - id: have_state            # false until the light has restored its state at boot
+    type: bool
+    initial_value: "false"
+  - id: timer_request         # 0 = none, 1 = start the 6 h timer, 2 = clear it
+    type: uint8_t
+    initial_value: "0"
 
 # Home Assistant's brightness slider lands here as 0.0..1.0 and goes out as 1..100 %.
+# During a fade ESPHome calls this on every pass of its loop. It only notes the wanted
+# state; the link loop at the end of this file sends it.
 output:
   - platform: template
     id: garland_brightness_out
     type: float
     write_action:
       - lambda: |-
+          id(have_state) = true;
           if (state <= 0.001f) {
-            if (id(cur_on) || id(tx_count) == 0) {
-              id(cur_on) = false;
-              id(send_u13_state).execute();
-            }
+            id(cur_on) = false;
             return;
           }
           int pct = static_cast<int>(state * 100.0f + 0.5f);
@@ -208,69 +165,69 @@ output:
           else if (eff == "Slow Fade") m = 0x4E29;
           else if (eff == "Demo") m = 0x4E2A;
           id(cur_mode_code) = m;
-          id(send_u13_state).execute();
 
 # One dimmable light. gamma_correct is 1.0 so that 35 % in Home Assistant is 35 on the
 # wire. Each effect only selects one of U13's ten built-in modes; U13 runs the animation.
+# A "transition" in a Home Assistant action overrides fade_time for that one change.
 light:
   - platform: monochromatic
     id: garland_light
     name: "Garland"
     output: garland_brightness_out
     gamma_correct: 1.0
-    default_transition_length: 0s
+    default_transition_length: ${fade_time}
     restore_mode: RESTORE_DEFAULT_OFF
     effects:
       - lambda:
           name: "Steady Warm White"
           update_interval: 60s
           lambda: |-
-            if (initial_run) { id(cur_mode_code) = 0x4E21; id(mode_select).publish_state("Steady Warm White"); id(send_u13_state).execute(); }
+            if (initial_run) { id(cur_mode_code) = 0x4E21; id(mode_select).publish_state("Steady Warm White"); }
       - lambda:
           name: "Steady Multi"
           update_interval: 60s
           lambda: |-
-            if (initial_run) { id(cur_mode_code) = 0x4E22; id(mode_select).publish_state("Steady Multi"); id(send_u13_state).execute(); }
+            if (initial_run) { id(cur_mode_code) = 0x4E22; id(mode_select).publish_state("Steady Multi"); }
       - lambda:
           name: "Twinkle Warm White"
           update_interval: 60s
           lambda: |-
-            if (initial_run) { id(cur_mode_code) = 0x4E23; id(mode_select).publish_state("Twinkle Warm White"); id(send_u13_state).execute(); }
+            if (initial_run) { id(cur_mode_code) = 0x4E23; id(mode_select).publish_state("Twinkle Warm White"); }
       - lambda:
           name: "Slow Fade Warm White"
           update_interval: 60s
           lambda: |-
-            if (initial_run) { id(cur_mode_code) = 0x4E24; id(mode_select).publish_state("Slow Fade Warm White"); id(send_u13_state).execute(); }
+            if (initial_run) { id(cur_mode_code) = 0x4E24; id(mode_select).publish_state("Slow Fade Warm White"); }
       - lambda:
           name: "Slow Fade Multi"
           update_interval: 60s
           lambda: |-
-            if (initial_run) { id(cur_mode_code) = 0x4E25; id(mode_select).publish_state("Slow Fade Multi"); id(send_u13_state).execute(); }
+            if (initial_run) { id(cur_mode_code) = 0x4E25; id(mode_select).publish_state("Slow Fade Multi"); }
       - lambda:
           name: "Slow Color Variable"
           update_interval: 60s
           lambda: |-
-            if (initial_run) { id(cur_mode_code) = 0x4E26; id(mode_select).publish_state("Slow Color Variable"); id(send_u13_state).execute(); }
+            if (initial_run) { id(cur_mode_code) = 0x4E26; id(mode_select).publish_state("Slow Color Variable"); }
       - lambda:
           name: "Fast Flip"
           update_interval: 60s
           lambda: |-
-            if (initial_run) { id(cur_mode_code) = 0x4E27; id(mode_select).publish_state("Fast Flip"); id(send_u13_state).execute(); }
+            if (initial_run) { id(cur_mode_code) = 0x4E27; id(mode_select).publish_state("Fast Flip"); }
       - lambda:
           name: "Slow Flip"
           update_interval: 60s
           lambda: |-
-            if (initial_run) { id(cur_mode_code) = 0x4E28; id(mode_select).publish_state("Slow Flip"); id(send_u13_state).execute(); }
+            if (initial_run) { id(cur_mode_code) = 0x4E28; id(mode_select).publish_state("Slow Flip"); }
       - lambda:
           name: "Slow Fade"
           update_interval: 60s
           lambda: |-
-            if (initial_run) { id(cur_mode_code) = 0x4E29; id(mode_select).publish_state("Slow Fade"); id(send_u13_state).execute(); }
+            if (initial_run) { id(cur_mode_code) = 0x4E29; id(mode_select).publish_state("Slow Fade"); }
       - lambda:
           name: "Demo"
           update_interval: 60s
           lambda: |-
-            if (initial_run) { id(cur_mode_code) = 0x4E2A; id(mode_select).publish_state("Demo"); id(send_u13_state).execute(); }
+            if (initial_run) { id(cur_mode_code) = 0x4E2A; id(mode_select).publish_state("Demo"); }
 
 # The same ten modes as a dropdown, kept in step with the light's effect list.
 select:
@@ -308,7 +265,7 @@ select:
           call.set_effect(std::string(x));
           call.perform();
 
-# Cmd 0x0C, replayed exactly as the stock radio sends it:
+# Cmd 0x0C, replayed by the link loop exactly as the stock radio sends it:
 #   on  -> AF 01 0C 04 00 01 68 01 00 CE   (0x0168 = 360 minutes on, then 18 h off)
 #   off -> AF 02 0C 00 00 A1               (timer clear)
 switch:
@@ -319,25 +276,9 @@ switch:
     optimistic: true
     restore_mode: DISABLED
     turn_on_action:
-      - lambda: |-
-          uint32_t now = millis();
-          uint32_t dt = now - id(last_tx_ms);
-          if (dt < 45) delay(45 - dt);
-          const uint8_t f[10] = {0xAF, 0x01, 0x0C, 0x04, 0x00, 0x01, 0x68, 0x01, 0x00, 0xCE};
-          id(u13_bus).write_array(f, sizeof(f));
-          id(last_tx_ms) = millis();
-          id(tx_count) += 1;
-          id(frames_sent_sensor).publish_state(id(tx_count));
+      - lambda: id(timer_request) = 1;
     turn_off_action:
-      - lambda: |-
-          uint32_t now = millis();
-          uint32_t dt = now - id(last_tx_ms);
-          if (dt < 45) delay(45 - dt);
-          const uint8_t f[6] = {0xAF, 0x02, 0x0C, 0x00, 0x00, 0xA1};
-          id(u13_bus).write_array(f, sizeof(f));
-          id(last_tx_ms) = millis();
-          id(tx_count) += 1;
-          id(frames_sent_sensor).publish_state(id(tx_count));
+      - lambda: id(timer_request) = 2;
 
 # Optional: the push button on the plug (H4 KEY). With the stock radio in reset nothing
 # else reads that line. Each short press steps to the next mode, and after Demo turns
@@ -386,7 +327,7 @@ binary_sensor:
               }
 
 # Link telemetry. On a healthy link "U13 Valid ACKs" rises by one for every light or
-# effect frame counted in "Frames Sent".
+# effect frame counted in "Frames Sent". A fade is many frames: up to one per percent.
 sensor:
   - platform: template
     id: frames_sent_sensor
@@ -411,14 +352,33 @@ text_sensor:
     entity_category: diagnostic
     update_interval: never
 
-# Reads U13's replies. A reply counts only if it starts with 0xAF, has dir 0x02, the
-# length field fits, and the XOR of the whole frame is 0x00.
+# The link loop: the only place that talks to U13.
+#
+# Replies: a reply counts only if it starts with 0xAF, has dir 0x02, the length field
+# fits, and the XOR of the whole frame is 0x00.
+#
+# Commands, one frame for the state wanted right now:
+#   on  -> Cmd 0x0B  AF 01 0B 04 00 [mode_lo] [mode_hi] [percent 1..100] 01 [xor]
+#   off -> Cmd 0x07  AF 01 07 07 00 00 00 00 00 00 00 00 AE
+# The next command waits for U13's reply to the last one, and for at least 15 ms. So a
+# fade goes out as fast as U13 confirms it, mostly in 1 % steps, and nothing queues up:
+# each frame carries the newest value. If no reply comes within 100 ms the state is sent
+# again, up to three times in all, so a lost frame cannot leave the wrong brightness.
 interval:
-  - interval: 50ms
+  - interval: 5ms
     then:
       - lambda: |-
           static uint8_t rx_buf[128];
           static size_t rx_len = 0;
+          static char reply[80] = "";
+          static bool waiting = false;        // a command is out, its reply is not in yet
+          static bool lost = false;           // the last command got no reply
+          static uint8_t tries = 0;
+          static uint32_t gap_ms = 15;
+          static bool news = false;           // counters changed since they were published
+          static uint32_t published_ms = 0;
+          uint32_t now = millis();
+
           uint8_t b = 0;
           while (id(u13_bus).available() && rx_len < sizeof(rx_buf)) {
             id(u13_bus).read_byte(&b);
@@ -436,18 +396,18 @@ interval:
             for (size_t i = 0; i < flen; i++) x ^= rx_buf[idx + i];
             if (x == 0 && rx_buf[idx + 1] == 0x02) {
               id(ack_count) += 1;
-              id(u13_ack_sensor).publish_state(id(ack_count));
-              char msg[80];
+              waiting = false;
+              lost = false;
+              news = true;
               if (rx_buf[idx + 2] == 0x0B && plen == 4) {
                 uint16_t mc = rx_buf[idx + 5] | (static_cast<uint16_t>(rx_buf[idx + 6]) << 8);
-                snprintf(msg, sizeof(msg), "Mode %u @ %u%% (%s) [XOR OK]",
+                snprintf(reply, sizeof(reply), "Mode %u @ %u%% (%s) [XOR OK]",
                          (unsigned)mc, (unsigned)rx_buf[idx + 7], rx_buf[idx + 8] ? "ON" : "OFF");
               } else if (rx_buf[idx + 2] == 0x07) {
-                snprintf(msg, sizeof(msg), "Power OFF (0x07 ACK) [XOR OK]");
+                snprintf(reply, sizeof(reply), "Power OFF (0x07 ACK) [XOR OK]");
               } else {
-                snprintf(msg, sizeof(msg), "Cmd 0x%02X (%uB) [XOR OK]", rx_buf[idx + 2], (unsigned)plen);
+                snprintf(reply, sizeof(reply), "Cmd 0x%02X (%uB) [XOR OK]", rx_buf[idx + 2], (unsigned)plen);
               }
-              id(last_u13_ack_text).publish_state(msg);
               idx += flen;
             } else {
               idx++;
@@ -456,4 +416,78 @@ interval:
           if (idx > 0) {
             if (idx < rx_len) memmove(rx_buf, rx_buf + idx, rx_len - idx);
             rx_len -= idx;
+          } else if (rx_len == sizeof(rx_buf)) {
+            rx_len = 0;
+          }
+
+          uint32_t since = now - id(last_tx_ms);
+          if (waiting && since >= 100) {
+            waiting = false;
+            lost = true;
+          }
+
+          uint16_t mode = id(cur_mode_code);
+          uint8_t pct = id(cur_pct);
+          if (pct < 1) pct = 1;
+          if (pct > 100) pct = 100;
+          uint32_t sig = id(cur_on)
+              ? ((static_cast<uint32_t>(mode) << 16) | (static_cast<uint32_t>(pct) << 8) | 1U) : 0U;
+          bool fresh = id(have_state) && sig != id(last_sent_sig);
+          bool again = id(have_state) && lost && tries < 3;
+          bool sent = false;
+
+          if (!waiting && since >= gap_ms) {
+            if (fresh || again) {
+              tries = fresh ? 1 : tries + 1;
+              if (id(cur_on)) {
+                uint8_t frame[10] = {
+                  0xAF, 0x01, 0x0B, 0x04, 0x00,
+                  static_cast<uint8_t>(mode & 0xFF),
+                  static_cast<uint8_t>((mode >> 8) & 0xFF),
+                  pct,
+                  0x01,
+                  0x00
+                };
+                uint8_t x = 0;
+                for (int i = 0; i < 9; i++) x ^= frame[i];
+                frame[9] = x;
+                id(u13_bus).write_array(frame, sizeof(frame));
+              } else {
+                const uint8_t off_frame[13] = {0xAF, 0x01, 0x07, 0x07, 0x00, 0, 0, 0, 0, 0, 0, 0, 0xAE};
+                id(u13_bus).write_array(off_frame, sizeof(off_frame));
+              }
+              id(last_sent_sig) = sig;
+              waiting = true;
+              lost = false;
+              gap_ms = 15;
+              sent = true;
+            } else if (id(timer_request) != 0) {
+              // U13's reply to a timer frame was never captured, so none is waited for.
+              if (id(timer_request) == 1) {
+                const uint8_t f[10] = {0xAF, 0x01, 0x0C, 0x04, 0x00, 0x01, 0x68, 0x01, 0x00, 0xCE};
+                id(u13_bus).write_array(f, sizeof(f));
+              } else {
+                const uint8_t f[6] = {0xAF, 0x02, 0x0C, 0x00, 0x00, 0xA1};
+                id(u13_bus).write_array(f, sizeof(f));
+              }
+              id(timer_request) = 0;
+              gap_ms = 45;
+              sent = true;
+            }
+          }
+          if (sent) {
+            id(last_tx_ms) = now;
+            id(tx_count) += 1;
+            news = true;
+          }
+
+          // A fade is many frames a second. Home Assistant gets the counters once things
+          // settle, or once a second while a long fade runs.
+          bool settled = !waiting && !sent && !fresh && since >= 150;
+          if (news && (settled || now - published_ms >= 1000)) {
+            news = false;
+            published_ms = now;
+            id(frames_sent_sensor).publish_state(id(tx_count));
+            id(u13_ack_sensor).publish_state(id(ack_count));
+            if (reply[0] != 0) id(last_u13_ack_text).publish_state(reply);
           }
