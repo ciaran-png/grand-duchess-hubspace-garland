@@ -1,6 +1,6 @@
 [project]
 name = "grand-duchess-hubspace-garland"
-version = "1.0.0"
+version = "0.1.1"
 description = "Teardown, serial protocol and local ESPHome takeover for the Home Decorators Collection Grand Duchess LED garland (26LE31027, Hubspace)."
 readme = "README.md"
 license = "MIT"
