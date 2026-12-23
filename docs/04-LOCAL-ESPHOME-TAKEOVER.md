@@ -362,6 +362,9 @@ What does not come back is the factory seal. A controller that has been cut open
 - **The timer switch is optimistic.** It shows what was last sent, not what `U13` is doing. `U13`'s reply
   to the timer frames has not been captured. Timer frames count in `Frames Sent`, so that count can run ahead
   of the replies after you use the timer.
+- **The light does not follow the timer.** The config never reads the light's state back from `U13`. When the
+  timer turns the lights off after 6 hours, `light.grand_duchess_garland_garland` still shows on in Home
+  Assistant. This follows from the config; the timer's cycle itself has not been timed on this unit.
 - **Light off does not clear the timer.** The stock radio sends timer-clear right after every power-off.
   The config sends only the power-off frame, so turn the timer switch off yourself if you want it cleared.
 - **The timer has one length.** Only the 360-minute frame is known.
