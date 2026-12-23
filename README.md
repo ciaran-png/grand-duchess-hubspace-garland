@@ -325,7 +325,9 @@ the controller **unplugged from mains** and its logic powered at 3.3 V through `
   the temperature inside the case have not been measured.
 - How much light each brightness step gives. The garland lights at 50 %, but nobody has measured or compared
   the levels.
-- Brightness values other than 15, 35, 50 and 100.
+- The value in `U13`'s reply for every brightness level. Every percent from 1 to 100 has been sent and
+  acknowledged, but only the replies for 15, 35, 50 and 100 and the last reply of each fade were read value
+  by value.
 - The timer's 6 h / 18 h cycle. The frames are replayed exactly as the stock radio sends them; nobody
   watched the clock.
 - The `H4 KEY` button input on the ESP32.
