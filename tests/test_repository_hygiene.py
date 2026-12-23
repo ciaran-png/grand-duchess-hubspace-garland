@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import os
 from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -116,7 +118,7 @@ def test_core_layout_exists():
         "esphome/grand-duchess-garland-takeover.yaml", "esphome/secrets.example.yaml",
         "enclosure/README.md", "enclosure/build_enclosure.py",
         "tools/stc8h_protocol.py", "scripts/audit_no_secrets.py", "scripts/generate_wiring_guide.py",
-        "tests/test_link_loop.py",
+        "tests/test_link_loop.py", "tests/test_privacy_audit.py",
     ):
         assert (ROOT / relative).is_file(), f"{relative} is missing"
     assert (ROOT / "docs" / "images").is_dir()
@@ -394,6 +396,7 @@ def test_audit_text_patterns_catch(label, line):
         "light.grand_duchess_garland_garland at 35 %",
         "ESP-IDF 5.5.6, ESPHome 2026.10.0, Afero 2.6.1.26991",
         "00:00:00:00:00:00 and aa:bb:cc:00:11:22 are synthetic",
+        "log\\naa:bb:cc:00:11:22 is still a placeholder after an escaped line break",
         "partition app1 at 0x10000, size 0x1d0000",
         "84.6 × 90.8 × 43.8 mm, 0.834 A, 18 V",
     ],
@@ -441,12 +444,179 @@ def test_audit_tree_flags_bad_files(tmp_path):
         "plate.3mf: forbidden file extension",
         "clip.mp4: unexpected file type",
         "shot.png: PNG holds a 'tEXt' chunk",
-        "notes.md: 1: Private LAN or CGNAT IPv4 address",
+        "notes.md:1: Private LAN or CGNAT IPv4 address",
         "latin.txt: not valid UTF-8 text",
     ):
         assert expected in joined, expected
     assert "esphome/secrets.example.yaml:" not in joined
     assert ".git/" not in joined
+
+
+# ── This repository's settings in the shared audit ──────────────────────────
+#
+# scripts/audit_no_secrets.py is shared with the sister repositories. Its config block
+# keeps the text patterns, the placeholders and the file types of the script this
+# repository had before: the tests below fail if a setting is relaxed there, or if an
+# update of the shared part accepts more.
+
+
+@pytest.mark.parametrize(
+    ("label", "line"),
+    [
+        ("MAC", "tag " + ":".join(["00"] * 5 + ["01"])),
+        ("MAC", "broadcast " + ":".join(["ff"] * 6)),
+        ("read backwards", "tag " + ":".join(["12", "34", "56", "cc", "bb", "aa"])),
+        ("joined to a letter", "log\\n" + ":".join(["a4", "cf", "12", "9b", "00", "7e"])),
+        ("joined to a letter", "-".join(["A4", "CF", "12", "9B", "00", "7F"]) + "h"),
+        ("hex key", "key " + "0" * 32),
+        ("Bluetooth base UUID", "service 0000180f" + "-0000-1000-8000-" + "00805f9b34fb"),
+    ],
+)
+def test_audit_reports_what_the_earlier_script_reported(label, line):
+    issues = audit.scan_text(line)
+    assert any(label.lower() in issue.lower() for issue in issues), issues
+
+
+def test_audit_has_no_allow_list_beyond_the_two_placeholders():
+    assert audit.config_problems() == []
+    names = (
+        "ALLOWED_ADDRESSES", "ALLOWED_ADDRESS_PREFIXES", "ALLOWED_HEX32", "UUID_CHECK", "UUID_EXEMPT_FILES",
+        "PAYLOAD_ADDRESS_RULES",
+    )
+    assert {name: getattr(audit, name) for name in names} == {
+        "ALLOWED_ADDRESSES": {"00:00:00:00:00:00"},
+        "ALLOWED_ADDRESS_PREFIXES": ("aa:bb:cc:",),
+        "ALLOWED_HEX32": set(),
+        "UUID_CHECK": "strict",
+        "UUID_EXEMPT_FILES": set(),
+        "PAYLOAD_ADDRESS_RULES": [],      # the serial frames documented here carry no address
+    }
+
+
+def test_audit_accepts_only_the_file_types_this_repository_uses():
+    forbidden = audit.FORBIDDEN_SUFFIXES | audit.EXTRA_FORBIDDEN_SUFFIXES
+    suffixes = (audit.TEXT_SUFFIXES | audit.EXTRA_TEXT_SUFFIXES) - forbidden
+    assert suffixes == {".md", ".py", ".yaml", ".yml", ".toml", ".txt", ".json", ".cfg", ".ini"}
+    names = {name for name in audit.TEXT_NAMES | audit.EXTRA_TEXT_NAMES if Path(name).suffix not in forbidden}
+    assert names == {"LICENSE", ".gitignore", ".gitattributes", ".gitkeep", ".editorconfig"}
+    assert not audit.EXTRA_MEDIA_SUFFIXES
+    assert not audit.EXTRA_PNG_CHUNKS
+    assert audit.RAW_VALUE_MIN == audit.PRIVATE_VALUE_MIN == 4
+    for kind in (b"PLTE", b"tRNS"):
+        assert any(kind.decode() in issue for issue in audit.check_png(tiny_png(png_chunk(kind, bytes(3)))))
+    assert audit.scan_bytes_for_private_values(b"\x00\x01ZQ7K\x02", {"zq7k"}) != []
+    skipped_dirs, skipped_names = audit.SKIPPED_DIRS, audit.SKIPPED_NAMES
+    assert skipped_dirs == {
+        ".git", "__pycache__", ".pytest_cache", ".ruff_cache", ".venv", "venv", ".esphome", "htmlcov",
+    }
+    assert skipped_names == {".DS_Store", ".git"}
+
+
+def test_audit_tree_refuses_other_text_types_and_looks_into_other_caches(tmp_path):
+    names = [
+        "run.sh", "page.html", "app.js", "mod.mjs", "mod.cjs", "style.css", "driver.h", "driver.c", "driver.cpp",
+        "fix.patch", "fix.diff", "py.typed", ".coverage", "notes.rst",
+    ]
+    for name in names:
+        (tmp_path / name).write_text("plain words\n", encoding="utf-8")
+    caches = [".mypy_cache/cache.json", ".tox/log.txt", "node_modules/package.json"]
+    for relative in caches:
+        (tmp_path / relative).parent.mkdir()
+        (tmp_path / relative).write_text("host 192." + "168.4.20\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "ok.md").write_text("# fine\n", encoding="utf-8")
+
+    checked, failures = audit.audit_tree(tmp_path)
+    assert checked == len(names) + len(caches) + 1
+    assert sorted(failure.split(":", 1)[0] for failure in failures) == sorted(names + caches)
+    for relative in caches:
+        assert f"{relative}:1: Private LAN or CGNAT IPv4 address" in "\n".join(failures)
+
+
+def test_audit_tree_skips_the_git_file_of_a_linked_worktree(tmp_path):
+    (tmp_path / ".git").write_text("gitdir: /Us" + "ers/alice/garland/.git/worktrees/fix\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "ok.md").write_text("# fine\n", encoding="utf-8")
+    assert audit.audit_tree(tmp_path) == (1, [])
+
+
+# ── The command line catches a leak that is made at run time ─────────────────
+
+
+def test_audit_cli_fails_on_a_leak_built_at_run_time(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("AUDIT_PRIVATE_VALUES", raising=False)
+    tree = tmp_path / "tree"
+    (tree / "docs").mkdir(parents=True)
+    (tree / "docs" / "ok.md").write_text("# fine\n", encoding="utf-8")
+    assert audit.main(["--root", str(tree)]) == 0
+    assert capsys.readouterr().out.startswith("AUDIT PASSED: 1 files")
+
+    address = ":".join(["a4", "cf", "12", "9b", "00", "7e"])
+    code = "-".join(["1A2B", "3C4D", "5E6F", "7A8B", "9C0D", "1E2F"])
+    (tree / "docs" / "notes.md").write_text(f"radio {address}\nsetup code {code}\n", encoding="utf-8")
+    assert audit.main(["--root", str(tree)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.splitlines()[1:] == [
+        "AUDIT FAILED (2 issue(s) across 2 files):",
+        f"  [FAIL] docs/notes.md:1: Hardware address (MAC) -> '{address}'",
+        f"  [FAIL] docs/notes.md:2: Hubspace setup code (24 hex in groups of 4) -> '{code}'",
+    ]
+
+
+def test_audit_script_run_as_in_the_workflow_fails_on_a_leak_built_at_run_time(tmp_path):
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(ROOT / "scripts/audit_no_secrets.py", tmp_path / "scripts")
+    (tmp_path / "docs").mkdir()
+    notes = tmp_path / "docs" / "notes.md"
+    environment = {name: value for name, value in os.environ.items() if name != "AUDIT_PRIVATE_VALUES"}
+
+    def run_the_workflow_step():
+        return subprocess.run(
+            [sys.executable, "-B", "scripts/audit_no_secrets.py"],
+            cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=120, check=False,
+        )
+
+    notes.write_text("# fine\n", encoding="utf-8")
+    result = run_the_workflow_step()
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith("AUDIT PASSED: 2 files")
+
+    address = ":".join(["a4", "cf", "12", "9b", "00", "7e"])
+    notes.write_text(f"radio {address}\n", encoding="utf-8")
+    result = run_the_workflow_step()
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert f"  [FAIL] docs/notes.md:1: Hardware address (MAC) -> '{address}'" in result.stderr
+
+
+def test_audit_cli_finds_a_private_address_however_it_is_written(tmp_path, capsys):
+    pairs = ["a4", "cf", "12", "9b", "00", "7e"]
+    values = tmp_path / "values.txt"
+    values.write_text(":".join(pairs).upper() + "\n", encoding="utf-8")
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    notations = {
+        "bare.md": "".join(pairs),
+        "spaced.md": " ".join(pairs).upper(),
+        "reversed.md": "".join(reversed(pairs)),
+        "payload.md": "0201061bff" + "".join(pairs) + "99",
+        "bytes.py": "ADDRESS = bytes([" + ", ".join("0x" + pair for pair in pairs) + "])",
+    }
+    for name, text in notations.items():
+        (tree / name).write_text(text + "\n", encoding="utf-8")
+    (tree / "raw.stl").write_bytes(bytes(80) + (1).to_bytes(4, "little") + bytes.fromhex("".join(pairs)) + bytes(44))
+
+    assert audit.main(["--root", str(tree), "--private-values", str(values)]) == 1
+    errors = capsys.readouterr().err
+    assert errors.startswith(f"AUDIT FAILED ({len(notations) + 1} issue(s) across {len(notations) + 1} files):")
+    for name in notations:
+        assert f"  [FAIL] {name}:1: matched one of your private values" in errors
+    assert "  [FAIL] raw.stl: raw bytes contain one of your private values" in errors
+    shown = errors.lower()
+    for separator in (":", " ", ", 0x"):
+        shown = shown.replace(separator, "")
+    assert "".join(pairs) not in shown and "".join(reversed(pairs)) not in shown, "a private value must never be echoed"
 
 
 def test_audit_cli_refuses_a_private_values_file_inside_the_repository(capsys):

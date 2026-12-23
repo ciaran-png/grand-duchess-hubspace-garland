@@ -355,10 +355,11 @@ the controller **unplugged from mains** and its logic powered at 3.3 V through `
 Nothing here contains a firmware image, a device id, a radio address, a setup code, a network name or
 image metadata. Every photo has the setup code covered. All findings come from the author's own hardware.
 
-[`scripts/audit_no_secrets.py`](scripts/audit_no_secrets.py) enforces that on every push: PNG files may hold
-`IHDR`, `IDAT` and `IEND` chunks only, JPEG files may hold no EXIF, XMP, IPTC, ICC or comment segments, STL
-headers are checked for paths, and every text file is scanned for addresses, ids, host names and home
-paths. It can also check the tree against a private-values file that you keep outside the repository.
+[`scripts/audit_no_secrets.py`](scripts/audit_no_secrets.py) and the hygiene tests enforce that on every
+push: PNG files may hold `IHDR`, `IDAT` and `IEND` chunks only, JPEG files may hold no EXIF, XMP, IPTC, ICC
+or comment segments, STL headers are checked for paths, and every text file is scanned for addresses, ids,
+host names and home paths. The audit can also check the tree against a private-values file that you keep
+outside the repository.
 
 ```console
 $ pip install -r requirements_test.txt
