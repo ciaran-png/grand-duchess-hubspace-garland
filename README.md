@@ -48,8 +48,9 @@ over your own Wi-Fi.
 - **100 % local control.** ESPHome over Wi-Fi with **zero cloud** and **zero Hubspace account**. The
   takeover is a **reversible hardware reset-hold**: `H5 RST → GND` keeps the flash-encrypted `LA02305`
   radio (`ESP32-U4WDH`) silent with its pins floating. Nothing on it is read, written or erased.
-- **Continuous 1 %–100 % dimming.** The stock app offers three brightness buttons. The lighting chip's
-  own command (`Cmd 0x0B`) carries brightness as a plain number from 1 to 100, and on the bench the
+- **Continuous 1 %–100 % dimming.** The Hubspace cloud function list for the sister Grand Duchess trees has
+  three brightness presets ([doc 03](docs/03-AIOAFERO-CLOUD-COMPATIBILITY.md)). The lighting chip's own
+  command (`Cmd 0x0B`) carries brightness as a plain number from 1 to 100, and on the bench the
   `STC8H1K08` accepted and acknowledged every in-between value sent to it (15 %, 35 %, 50 %), echoing
   each one back. [Doc 02](docs/02-STC8H-UART-PROTOCOL.md) has the exact bytes.
 - **Smooth fades, run by the ESP32.** On, off and brightness changes fade over 1.5 s, mostly in 1 % steps,

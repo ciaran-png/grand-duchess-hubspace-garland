@@ -114,9 +114,9 @@ off, then round again. That matches the function list printed on the product: De
 
 ### Continuous 1–100 % dimming
 
-The Hubspace app offers three brightness presets, and in every capture the stock radio sent `0x64`
-(100 %). The brightness field is a full byte, though, so the question was whether `U13` takes the values
-in between.
+The Hubspace cloud function list for the sister Grand Duchess trees has three brightness presets
+([doc 03](03-AIOAFERO-CLOUD-COMPATIBILITY.md)), and in every capture the stock radio sent `0x64` (100 %).
+The brightness field is a full byte, though, so the question was whether `U13` takes the values in between.
 
 It does. With the radio in reset, these commands were sent and these replies came back:
 
@@ -143,7 +143,7 @@ Each action raised the acknowledgement count by exactly one:
 
 What this proves, and what it does not:
 
-- **Proven:** `U13` accepts brightness values that the app never sends, and echoes back the exact value
+- **Proven:** `U13` accepts brightness values other than the three presets, and echoes back the exact value
   it was given (15, 35, 50, 100).
 - **Every whole percent has since been sent.** On wall power, slow fades from 100 to 1 and back to 100 sent
   99 frames each way, one per percent, and `U13` acknowledged all of them. Only the last reply of each fade

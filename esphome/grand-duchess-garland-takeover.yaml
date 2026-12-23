@@ -9,10 +9,10 @@
 # Its flash is never read, written or erased, so removing one wire restores the stock
 # Hubspace behaviour.
 #
-# What you get that the stock app does not offer: brightness in 1 % steps from 1 to 100
-# (the app has three presets), smooth fades that run on the ESP32 itself, all ten built-in
-# effects, the 6 h on / 18 h off timer, and a count of U13's checksum-verified
-# acknowledgements.
+# What you get: brightness in 1 % steps from 1 to 100 (the Hubspace cloud function list
+# for the sister Grand Duchess trees has three presets), smooth fades that run on the
+# ESP32 itself, all ten built-in effects, the 6 h on / 18 h off timer, and a count of
+# U13's checksum-verified acknowledgements.
 #
 # WIRING (five through-hole solder points, no surface-mount work)
 #
