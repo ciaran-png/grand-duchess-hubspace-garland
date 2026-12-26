@@ -12,11 +12,15 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2ea44f"></a>
 </p>
 
-![Grand Duchess Garland Live in Home Assistant](docs/images/home-assistant-live.png)
+<p align="center">
+  <a href="docs/images/home-assistant-live.png"><img src="docs/images/home-assistant-live.png" width="860" alt="Grand Duchess Garland live in Home Assistant"></a>
+</p>
 
-![The garland lit in its box, running from the 3D-printed case](photos/05-garland-lit-from-printed-case.jpg)
-
-<sub>First light, 16 December 2026. The case here is a PLA test print, run for a short time and watched. Use flame-rated plastic for yours and keep it off fabric.</sub>
+<p align="center">
+  <a href="photos/05-garland-lit-from-printed-case.jpg"><img src="photos/05-garland-lit-from-printed-case.jpg" width="860" alt="The garland lit in its box, running from the 3D-printed case"></a>
+  <br>
+  <sub>First light, 16 December 2026. The case here is a PLA test print, run for a short time and watched. Use flame-rated plastic for yours and keep it off fabric.</sub>
+</p>
 
 > [!CAUTION]
 > **This controller plugs straight into a 120 V wall outlet and has mains voltage on its board.**
@@ -37,7 +41,7 @@ over your own Wi-Fi.
 |---|---|---|
 | **Control path** | Phone app → Hubspace cloud → radio | Home Assistant → ESPHome on your LAN |
 | **Account** | Hubspace account required | None |
-| **Brightness** | Three presets: 33 %, 66 %, 100 % | Any whole percent from 1 to 100 |
+| **Brightness** | Three presets: 33 %, 66 %, 100 % (from the sister trees' cloud list) | Any whole percent from 1 to 100 |
 | **Effects** | 10 | The same 10, run by the same chip |
 | **Timer** | 6 h on / 18 h off (hold the button 10 s) | The same timer, as a switch |
 | **Feedback** | App state, by way of the cloud | Every command is acknowledged by `U13` and counted locally |
@@ -249,7 +253,7 @@ With the device named `grand-duchess-garland`, Home Assistant shows:
 | `light.grand_duchess_garland_garland` | On, off, brightness in 1 % steps with smooth fades, and the ten effects |
 | `select.grand_duchess_garland_effect_mode` | The same ten modes as a dropdown. Picking one turns the light on |
 | `switch.grand_duchess_garland_6h_hardware_timer` | Starts or clears the 6 h on / 18 h off timer |
-| `sensor.grand_duchess_garland_frames_sent` | Diagnostic. Light and effect frames sent to `U13` since boot |
+| `sensor.grand_duchess_garland_frames_sent` | Diagnostic. Frames sent to `U13` since boot, timer frames included |
 | `sensor.grand_duchess_garland_u13_valid_acks` | Diagnostic. Checksum-valid replies from `U13` since boot |
 | `sensor.grand_duchess_garland_last_u13_ack` | Diagnostic. The last reply, decoded: `Mode 20001 @ 35% (ON) [XOR OK]` |
 | `sensor.grand_duchess_garland_wifi_signal` | Wi-Fi signal strength |

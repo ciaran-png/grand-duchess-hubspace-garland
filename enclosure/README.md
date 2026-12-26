@@ -7,10 +7,11 @@ closes in the ESP32's USB port.
 `84.6 × 90.8 × 43.8 mm` closed. A deep tray and a flat lid, held by snap beads and four M3 screws.
 Everything drops in from the top.
 
-![The garland lit, running from the printed case on an extension cord](../photos/05-garland-lit-from-printed-case.jpg)
-
-*The sample build, 16 December 2026: garland lit, run from Home Assistant. This print is black PLA for a short,
-watched test, with the lid hot-glued. Use a flame-rated filament for yours, and keep the case off fabric.*
+<p align="center">
+  <a href="../photos/05-garland-lit-from-printed-case.jpg"><img src="../photos/05-garland-lit-from-printed-case.jpg" width="820" alt="The garland lit, running from the printed case on an extension cord"></a>
+  <br>
+  <sub>The sample build, 16 December 2026: garland lit, run from Home Assistant. This print is black PLA for a short, watched test, with the lid hot-glued. Use a flame-rated filament for yours, and keep the case off fabric.</sub>
+</p>
 
 > [!WARNING]
 > **This case surrounds a 120 V AC mains power supply.**
@@ -107,7 +108,9 @@ is the prong plate's window; see the warning above about the slot over a low pla
 plate. On the real build they got in the way and were snapped off, so this one has only a thin rim that
 locates it. The old lid is in the [`v0.1.0`](https://github.com/ciaran-png/grand-duchess-hubspace-garland/tree/v0.1.0/enclosure) tag.
 
-![CAD render of the inside of the flat lid: a plain plate with a low rim near the edges](renders/box-lid.png)
+<p align="center">
+  <a href="renders/box-lid.png"><img src="renders/box-lid.png" width="620" alt="CAD render of the inside of the flat lid: a plain plate with a low rim near the edges"></a>
+</p>
 
 **Fixing.** Snap beads on the lid's skirts click into grooves along both long sides. Four M3 screws back
 them up: `3.4 mm` clearance holes with countersinks in the lid, `2.6 mm` pilot bores `13 mm` deep in the
