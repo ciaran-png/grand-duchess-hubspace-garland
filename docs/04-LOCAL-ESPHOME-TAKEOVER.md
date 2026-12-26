@@ -74,6 +74,7 @@ The values you can override under `substitutions`:
 | `uart_tx_pin` | `GPIO25` | To `H2-2` through `1 kΩ` |
 | `uart_rx_pin` | `GPIO26` | From `H2-3` |
 | `button_pin` | `GPIO27` | Optional, to `H4 KEY` through `1 kΩ` |
+| `fade_time` | `1500ms` | Fade for on, off and brightness changes. `0s` turns fades off |
 
 When it has booted and joined Wi-Fi, add it in Home Assistant under **Settings > Devices & services**.
 Then unplug the USB cable.
@@ -230,7 +231,7 @@ Entity ids below assume `device_name: grand-duchess-garland`.
 | `light.grand_duchess_garland_garland` | Brightness 1 to 100 %. Ten effects. On, off and brightness changes fade over `fade_time` (1.5 s), or over the `transition` you give. Picking an effect switches at once |
 | `select.grand_duchess_garland_effect_mode` | Same modes as the light's effect list. Selecting one turns the light on |
 | `switch.grand_duchess_garland_6h_hardware_timer` | On sends the 6 h timer frame, off sends timer-clear |
-| `sensor.grand_duchess_garland_frames_sent` | Counts light and effect frames since boot |
+| `sensor.grand_duchess_garland_frames_sent` | Counts every frame sent since boot, timer frames included |
 | `sensor.grand_duchess_garland_u13_valid_acks` | Counts checksum-valid replies since boot |
 | `sensor.grand_duchess_garland_last_u13_ack` | The last reply, decoded |
 | `sensor.grand_duchess_garland_wifi_signal` | In dBm |
@@ -326,7 +327,8 @@ automation:
                 'Steady Multi', 'Slow Fade Multi', 'Slow Color Variable', 'Demo'][now().weekday()] }}
 ```
 
-Tell me if the link to the lighting chip stops answering:
+Tell me if the link to the lighting chip stops answering. The condition skips the timer switch, because no reply
+to a timer frame is known:
 
 ```yaml
 automation:
@@ -334,6 +336,10 @@ automation:
     triggers:
       - trigger: state
         entity_id: sensor.grand_duchess_garland_frames_sent
+    conditions:
+      - >-
+        {{ now() - states.switch.grand_duchess_garland_6h_hardware_timer.last_changed
+           > timedelta(seconds=5) }}
     actions:
       - wait_for_trigger:
           - trigger: state
